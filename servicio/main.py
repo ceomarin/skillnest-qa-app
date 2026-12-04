@@ -3,16 +3,18 @@
 from fastapi import FastAPI
 
 from servicio import logica
-from servicio.esquemas import AnalisisHU, Salud, SolicitudHU
+from servicio.errores import registrar
+from servicio.esquemas import AnalisisHU, ErrorRespuesta, Salud, SolicitudHU
 
 app = FastAPI(
     title="Copiloto de QA",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Recibe una historia de usuario (HU) y devuelve sus criterios de "
         "aceptación numerados."
     ),
 )
+registrar(app)
 
 
 @app.get(
@@ -31,6 +33,7 @@ def consultar_salud():
     response_model=AnalisisHU,
     tags=["hus"],
     summary="Analizar una historia de usuario",
+    responses={422: {"model": ErrorRespuesta, "description": "Entrada inválida."}},
 )
 def analizar_hu(solicitud: SolicitudHU):
     """Devuelve los criterios de la HU, numerados como CA-n.

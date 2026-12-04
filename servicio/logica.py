@@ -62,6 +62,14 @@ def analizar_hu(hu: str) -> AnalisisHU:
         trace_id_var.reset(token)
 
 
+def registrar_error_interno(metodo: str, ruta: str, tipo: str) -> None:
+    """Registra una falla imprevista sin el mensaje de la excepción."""
+    logger.error(
+        "error interno",
+        extra=_datos(evento="error_interno", metodo=metodo, ruta=ruta, tipo=tipo),
+    )
+
+
 def salud() -> Salud:
     """Estado del servicio y modelo que atiende."""
     return Salud(estado="ok", modelo=modelo_activo())

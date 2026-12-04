@@ -11,15 +11,24 @@ EJEMPLO_HU = (
     "penalización. "
     "3) La cancelación debe ser rápida."
 )
+LARGO_MINIMO_HU = 10
+# Estimación sin medir: acota el costo de cada llamada al modelo.
+LARGO_MAXIMO_HU = 4000
 
 
 class SolicitudHU(BaseModel):
     """Lo que envía el QA. Un campo que no está declarado se rechaza."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     hu: str = Field(
-        description="Texto de la historia de usuario, con sus criterios de aceptación.",
+        min_length=LARGO_MINIMO_HU,
+        max_length=LARGO_MAXIMO_HU,
+        description=(
+            "Texto de la historia de usuario, con sus criterios de aceptación. "
+            f"Entre {LARGO_MINIMO_HU} y {LARGO_MAXIMO_HU} caracteres, sin contar "
+            "los espacios de los extremos."
+        ),
         examples=[EJEMPLO_HU],
     )
 
@@ -45,6 +54,16 @@ class Salud(BaseModel):
     )
 
 
+class CampoInvalido(BaseModel):
+    campo: str = Field(description="Campo que no cumple la regla.")
+    problema: str = Field(description="Regla que se incumple.")
+
+
 class ErrorRespuesta(BaseModel):
+    """Forma única de todos los errores. Nunca repite el valor recibido."""
+
     codigo: str = Field(description="Código estable del error.")
     mensaje: str = Field(description="Explicación legible, sin detalles internos.")
+    campos: list[CampoInvalido] | None = Field(
+        default=None, description="Detalle por campo; solo en entradas inválidas."
+    )

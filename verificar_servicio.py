@@ -15,7 +15,14 @@ from servicio.main import app
 
 cliente = TestClient(app)
 HU_SIN_CRITERIOS = "Como usuario quiero cancelar mi reserva para liberar la sala."
-MODELOS = ("SolicitudHU", "AnalisisHU", "Criterio", "Salud")
+MODELOS = (
+    "SolicitudHU",
+    "AnalisisHU",
+    "Criterio",
+    "Salud",
+    "CampoInvalido",
+    "ErrorRespuesta",
+)
 
 
 def esquema():
