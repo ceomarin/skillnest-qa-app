@@ -60,6 +60,14 @@ CASOS = [
         "contiene": '"criterios":[]',
     },
     {
+        "id": "V-06",
+        "descripcion": "fuente existente de la documentación",
+        "metodo": "GET",
+        "ruta": "/fuentes/cancelacion-penalizaciones.md/0",
+        "estado": 200,
+        "contiene": '"id":"cancelacion-penalizaciones.md#0"',
+    },
+    {
         "id": "I-01",
         "descripcion": "falta el campo hu",
         "metodo": "POST",
@@ -147,6 +155,23 @@ CASOS = [
         "ruta": "/ruta-inexistente",
         "estado": 404,
         "contiene": "no_encontrado",
+    },
+    {
+        "id": "I-11",
+        "descripcion": "fuente con formato correcto que no existe",
+        "metodo": "GET",
+        "ruta": "/fuentes/cancelacion-penalizaciones.md/99",
+        "estado": 404,
+        # El 404 de una ruta inexistente no trae este mensaje.
+        "contiene": "No existe la fuente",
+    },
+    {
+        "id": "I-12",
+        "descripcion": "documento de la fuente mal formado",
+        "metodo": "GET",
+        "ruta": "/fuentes/ABC/0",
+        "estado": 422,
+        "contiene": '"campo":"documento"',
     },
 ]
 

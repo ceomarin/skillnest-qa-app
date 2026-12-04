@@ -130,6 +130,20 @@ python -m pytest test_gate2.py -v      # 4 pruebas del Gate 2, contra la API rea
 
 `test_gate2.py` comprueba los cuatro criterios del Gate 2: el servicio responde sin excepciones, la respuesta cita su fuente, los logs no contienen la pregunta ni un correo de prueba, y la supervisión humana pausa y reanuda. Las tres primeras pruebas gastan 1 embedding y 1 generación cada una, y necesitan la clave y el índice. `pytest` sin argumentos también las ejecuta.
 
+### Pruebas de la API
+
+Los casos válidos (`V-`) e inválidos (`I-`) están en `casos.py` y se ejecutan de dos formas, sin gastar API: con `MODELO=simulado`, el valor por omisión.
+
+```bash
+python -m pytest tests/test_api.py -q            # desde dentro, sin servidor
+
+python -m uvicorn servicio.main:app              # en otra terminal
+python cliente_externo.py                        # desde fuera, por la red
+python registrar_pruebas.py                      # además escribe docs/registro_pruebas.md
+```
+
+Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127.0.0.1:8001`. `python verificar_servicio.py` comprueba la documentación y los criterios CA-01 y CA-02 de la ficha.
+
 ## Estructura
 
 | Ruta | Contenido |

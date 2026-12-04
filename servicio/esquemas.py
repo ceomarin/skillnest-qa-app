@@ -14,6 +14,8 @@ EJEMPLO_HU = (
 LARGO_MINIMO_HU = 10
 # Estimación sin medir: acota el costo de cada llamada al modelo.
 LARGO_MAXIMO_HU = 4000
+PATRON_DOCUMENTO = r"^[a-z][a-z-]*\.md$"
+LARGO_MAXIMO_DOCUMENTO = 80
 
 
 class SolicitudHU(BaseModel):
@@ -45,6 +47,13 @@ class AnalisisHU(BaseModel):
     criterios: list[Criterio] = Field(
         description="Criterios de la HU, en orden; vacía si la HU no tiene."
     )
+
+
+class Fuente(BaseModel):
+    id: str = Field(
+        description="Identificador del fragmento: `<documento>#<n>`, como en las citas."
+    )
+    texto: str = Field(description="Texto del fragmento de la documentación.")
 
 
 class Salud(BaseModel):

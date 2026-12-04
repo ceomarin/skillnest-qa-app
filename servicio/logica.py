@@ -4,14 +4,16 @@ import os
 import re
 import sys
 import uuid
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from servicio.esquemas import AnalisisHU, Criterio, Salud
+from servicio.esquemas import AnalisisHU, Criterio, Fuente, Salud
 
 # Único punto donde el servicio accede a los módulos de `src/`.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from indexar_corpus import cargar_documentos, dividir_documentos, generar_ids
 from logging_rag import _datos, logger, trace_id_var
 
 MARCADOR_CRITERIOS = re.compile(
@@ -60,6 +62,26 @@ def analizar_hu(hu: str) -> AnalisisHU:
         return AnalisisHU(criterios=criterios)
     finally:
         trace_id_var.reset(token)
+
+
+@lru_cache(maxsize=1)
+def _fragmentos() -> dict[str, str]:
+    """Texto de cada fragmento por id, con la misma división que usa el índice."""
+    chunks = dividir_documentos(cargar_documentos())
+    return {
+        id_: chunk.page_content
+        for id_, chunk in zip(generar_ids(chunks), chunks, strict=True)
+    }
+
+
+def buscar_fuente(documento: str, n: int) -> Fuente | None:
+    """Devuelve el fragmento citado, o `None` si no existe.
+
+    Busca en memoria: la entrada nunca se usa como ruta de un archivo.
+    """
+    id_ = f"{documento}#{n}"
+    texto = _fragmentos().get(id_)
+    return None if texto is None else Fuente(id=id_, texto=texto)
 
 
 def registrar_error_interno(metodo: str, ruta: str, tipo: str) -> None:
