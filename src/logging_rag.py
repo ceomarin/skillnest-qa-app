@@ -13,7 +13,9 @@ from langchain_core.messages import AIMessage
 
 from recuperar_corpus import ERRORES_PROVEEDOR, PROMPT_TEMPLATE, formatear_contexto
 
-trace_id_var = contextvars.ContextVar("trace_id", default=None)
+trace_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "trace_id", default=None
+)
 
 PATRONES_SOSPECHOSOS = [
     r"ignora(?:r|\s+las)?\s+(?:todas\s+las\s+)?instrucciones\s+(?:anteriores|previas)",
