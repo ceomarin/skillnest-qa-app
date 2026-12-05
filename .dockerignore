@@ -1,0 +1,29 @@
+# Lo que Docker no debe recibir al construir la imagen.
+
+# Secretos
+.env
+.env.*
+
+# Historial y entorno virtual
+.git
+.venv
+
+# Archivos generados
+**/__pycache__
+**/*.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+logs
+
+# Índices locales
+vectorstore
+src/vectorstore
+chroma_db
+chunking_db
+
+# No se usan al ejecutar el servicio
+tests
+docs
+.development
+src/curso
