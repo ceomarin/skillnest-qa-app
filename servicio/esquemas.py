@@ -61,6 +61,12 @@ class Salud(BaseModel):
     modelo: Literal["simulado", "real"] = Field(
         description="Modelo que atiende las solicitudes."
     )
+    entorno: str = Field(
+        description="Entorno de ejecución (`ENTORNO`): desarrollo o produccion."
+    )
+    clave: Literal["configurada", "sin clave"] = Field(
+        description="Si hay clave del modelo. Nunca se devuelve su valor."
+    )
 
 
 class CampoInvalido(BaseModel):

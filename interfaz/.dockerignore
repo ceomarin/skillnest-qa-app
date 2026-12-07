@@ -1,0 +1,7 @@
+# Lo que Docker no debe recibir al construir la imagen de la interfaz.
+.env
+.env.*
+.git
+.venv
+**/__pycache__
+**/*.pyc

@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from servicio import config
 from servicio.esquemas import AnalisisHU, Criterio, Fuente, Salud
 
 # Único punto donde el servicio accede a los módulos de `src/`.
@@ -93,5 +94,10 @@ def registrar_error_interno(metodo: str, ruta: str, tipo: str) -> None:
 
 
 def salud() -> Salud:
-    """Estado del servicio y modelo que atiende."""
-    return Salud(estado="ok", modelo=modelo_activo())
+    """Estado del servicio, modelo, entorno y si hay clave (nunca cuál)."""
+    return Salud(
+        estado="ok",
+        modelo=modelo_activo(),
+        entorno=config.entorno(),
+        clave="configurada" if config.modelo_configurado() else "sin clave",
+    )

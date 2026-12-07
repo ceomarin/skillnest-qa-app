@@ -1,0 +1,22 @@
+name: copiloto-qa
+
+services:
+  api:
+    build: .
+    image: copiloto-qa/api:0.2
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ENTORNO: ${ENTORNO:-desarrollo}
+    ports:
+      - "8000:8000"
+
+  interfaz:
+    build: ./interfaz
+    image: copiloto-qa/interfaz:0.1
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8080:8000"
+    depends_on:
+      api:
+        condition: service_healthy

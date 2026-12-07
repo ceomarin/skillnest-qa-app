@@ -1,6 +1,6 @@
 # skillnest-qa-app
 
-Miniaplicación en Python que consume la API de Gemini (`generateContent`) para estructurar y analizar historias de usuario con salida JSON validada. Es el proyecto del Módulo 1 de la *Especialización en Desarrollo con IA Generativa*. El Módulo 2 agrega un servicio RAG sobre un corpus sintético, con citas validadas por código, logs sin contenido sensible y supervisión humana (ver [Servicio RAG de punta a punta](#servicio-rag-de-punta-a-punta)).
+Miniaplicación en Python que consume la API de Gemini (`generateContent`) para estructurar y analizar historias de usuario con salida JSON validada. Es el proyecto del Módulo 1 de la *Especialización en Desarrollo con IA Generativa*. El Módulo 2 agrega un servicio RAG sobre un corpus sintético, con citas validadas por código, logs sin contenido sensible y supervisión humana (ver [Servicio RAG de punta a punta](#servicio-rag-de-punta-a-punta)). El Módulo 3 expone el copiloto como API HTTP con FastAPI y lo despliega con Docker Compose junto a una interfaz web mínima (ver [Cómo arrancar](#cómo-arrancar)).
 
 ## Qué hace
 
@@ -14,8 +14,9 @@ El modelo elegido es `gemini-3.5-flash-lite`. La comparación de candidatos y la
 
 ## Requisitos
 
-- Python 3.13
-- Una llave de API de Gemini
+- Para el servicio con contenedores: Docker con Compose. Comprueba con `docker compose version` (sin guion) y que el motor esté en marcha (en Windows y macOS, abre Docker Desktop). Los puertos 8000 y 8080 deben estar libres.
+- Para los scripts y los verificadores: Python 3.13.
+- Una llave de API de Gemini, solo para los scripts que llaman al modelo. El servicio con contenedores funciona sin ella (modelo simulado).
 
 ## Instalación
 
@@ -29,17 +30,70 @@ Para desarrollo (`ruff`, `mypy`, `pytest`): `pip install -r requirements-dev.txt
 
 ## Configuración
 
-Copia `.env.example` a `.env` y reemplaza el valor ficticio por tu llave real:
+Copia `.env.example` a `.env` y completa los valores:
 
 ```bash
 copy .env.example .env            # Windows (en Linux/macOS: cp .env.example .env)
 ```
 
-| Variable | Para qué sirve |
-|---|---|
-| `GEMINI_API_KEY` | Llave de API de Gemini. Se envía en el header `x-goog-api-key` |
+| Variable | Tipo | Para qué sirve |
+|---|---|---|
+| `GEMINI_API_KEY` | Secreto | Llave de API de Gemini, que se obtiene en Google AI Studio. Los scripts que llaman al modelo la exigen. Puede quedar vacía para el servicio con contenedores: arranca igual y `/salud` informa `"clave": "sin clave"` |
+| `ENTORNO` | Configuración | `desarrollo` o `produccion`. Si falta, vale `desarrollo` |
 
-El archivo `.env` está en `.gitignore` y nunca se sube al repositorio.
+El archivo `.env` está en `.gitignore` y en `.dockerignore`: nunca se sube al repositorio ni entra en una imagen. Docker Compose lo lee solo, desde la raíz, y entrega las variables al crear los contenedores. Si cambias el `.env`, recrea los contenedores con `docker compose up -d`.
+
+Para validar `compose.yaml`, usa siempre `docker compose config --quiet`: sin `--quiet`, el comando imprime los valores del `.env`, incluida la llave.
+
+## Cómo arrancar
+
+Desde la raíz del repositorio, con el motor de Docker en marcha (no hace falta la instalación de Python):
+
+```bash
+docker compose up -d --build
+```
+
+La primera construcción tarda unos minutos, porque descarga la imagen base y las librerías. Compose arranca la API, espera a que esté sana y después arranca la interfaz. Cuando termina, la solución queda en estas direcciones:
+
+| Servicio | Dirección | Qué hay |
+|---|---|---|
+| `api` | http://127.0.0.1:8000/docs | API del copiloto y su documentación |
+| `interfaz` | http://127.0.0.1:8080 | Página para pegar una HU y ver sus criterios |
+
+Dentro de la red de Compose, la interfaz llama a la API por el nombre del servicio, `http://api:8000`, nunca por `localhost`.
+
+## Cómo comprobar que funciona
+
+1. `docker compose ps` debe mostrar `api` e `interfaz` con el estado `healthy`.
+2. `curl http://127.0.0.1:8000/salud` debe responder `{"estado":"ok","modelo":"simulado","entorno":"desarrollo","clave":"sin clave"}`, o `"clave":"configurada"` si completaste la llave. Nunca muestra su valor.
+3. Abre http://127.0.0.1:8080, pega esta HU y pulsa Analizar. Debe aparecer `200` con los criterios `CA-1`, `CA-2` y `CA-3`:
+
+   ```text
+   Como usuario quiero cancelar mi reserva para liberar la sala. Criterios: 1) Puedo cancelar una reserva antes de su inicio. 2) Si cancelo con menos de 24 horas de antelación, recibo 1 punto de penalización. 3) La cancelación debe ser rápida.
+   ```
+
+   Con un texto de menos de 10 caracteres debe aparecer `422` con el código `entrada_invalida`.
+4. Opcional, con la [instalación](#instalación) de Python hecha:
+   - `python verificar_stack.py` levanta la composición, ejecuta 7 comprobaciones (incluidos los 18 casos de `casos.py`), la apaga y termina con `7 de 7 comprobaciones cumplidas`. Gasta 0 llamadas a la API.
+   - `python buscar_secretos.py copiloto-qa/api:0.2` revisa el repositorio y la imagen, y termina con `5 de 5 comprobaciones cumplidas`.
+
+## Cómo detener
+
+```bash
+docker compose down
+```
+
+Detiene y elimina los contenedores y la red, y deja las imágenes para el próximo arranque. Para eliminar también las imágenes: `docker compose down --rmi all`.
+
+## Problemas frecuentes
+
+| Síntoma | Causa | Qué hacer |
+|---|---|---|
+| `port is already allocated` o `address already in use` | Otro programa o contenedor usa el puerto 8000 o el 8080 | Detenlo (`docker ps --filter publish=8000` muestra el contenedor) o cambia el número de la izquierda en `ports` de `compose.yaml` |
+| `Cannot connect to the Docker daemon` o `error during connect` | El motor de Docker no está en marcha | Abre Docker Desktop y espera a que indique que el motor está activo |
+| `/salud` dice `"clave":"sin clave"` y completaste la llave | Las variables se fijan al crear el contenedor | `docker compose up -d` lo recrea con el `.env` actual |
+| La interfaz responde `502` con `api_no_disponible` | La API no está disponible | Revisa `docker compose ps` y `docker compose logs api` |
+| La interfaz responde `404` | `API_URL` apunta a `localhost`, es decir, a la propia interfaz | Usa `http://api:8000` en `compose.yaml` |
 
 ## Uso
 
@@ -164,6 +218,11 @@ Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127
 | `src/matriz_riesgos.py` | Matriz de riesgos del servicio |
 | `src/verificar_entorno.py` | Revisión del entorno antes de la corrida |
 | `test_gate2.py` | Pruebas del Gate 2, contra la API real |
+| `servicio/` | API HTTP con FastAPI: contrato, lógica, errores y configuración desde el entorno |
+| `interfaz/` | Interfaz web mínima, con su propio `Dockerfile` |
+| `Dockerfile`, `compose.yaml` | Imagen de la API y composición de los dos servicios |
+| `casos.py`, `cliente_externo.py`, `registrar_pruebas.py` | Casos de la API y su ejecución desde fuera |
+| `verificar_servicio.py`, `verificar_dockerfile.py`, `verificar_imagen.py`, `verificar_stack.py`, `buscar_secretos.py`, `verificar_entrega.py` | Verificadores del servicio, las imágenes, la composición, los secretos y la entrega |
 | `test_*.py` (raíz), `src/test_*.py`, `tests/` | Pruebas automáticas sin red |
 | `docs/` | Decisión de arquitectura, diagrama y evidencias |
 | `requirements.txt` | Dependencias de ejecución, con versiones fijadas |
@@ -172,6 +231,7 @@ Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127
 ## Seguridad
 
 - Ningún secreto va en el código ni en archivos versionados.
+- Las imágenes se construyen sin secretos (ni `COPY` del `.env`, ni `ENV`, ni `ARG`): la llave llega al crear el contenedor. `python buscar_secretos.py <imagen>` lo comprueba.
 - Los ejemplos y datos de prueba son sintéticos: el repositorio es público.
 
 ## Convenciones
@@ -190,7 +250,7 @@ Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127
 - Entorno: venv nuevo con Python 3.13.16, instalado solo con `pip install -r requirements-dev.txt` (que incluye `requirements.txt`)
 - Resultado: la instalación terminó sin errores, `pytest --ignore=test_gate2.py` aprobó 62 pruebas, todos los módulos se importan y `python src/verificar_entorno.py` respondió `Entorno listo para la corrida final`
 - Corrida real (entorno de desarrollo): `python src/servicio_rag.py` respondió con 2 fuentes citadas, y la supervisión pausó y aprobó; `python -m pytest test_gate2.py -v` aprobó las 4 pruebas
-- Ensayo desde un clon limpio (commit `b3483ea`, sin `.env` ni índice), siguiendo solo este README: `pip install -r requirements.txt` terminó sin errores; `verificar_entorno.py` informó `Pendiente: carpeta del índice vectorstore/` (código 1); `indexar_corpus.py` indexó 25 de 25 chunks; `verificar_entorno.py` respondió `Entorno listo para la corrida final`; `servicio_rag.py` respondió con 2 fuentes citadas, la supervisión pausó y aprobó, y terminó con código 0. Con `requirements-dev.txt`, `pytest --ignore=test_gate2.py` aprobó 62 pruebas y `git status` quedó limpio
+- Ensayo desde un clon limpio (commit `b3483ea`, sin `.env` ni índice), siguiendo solo este README: `pip install -r requirements.txt` terminó sin errores; `src/verificar_entorno.py` informó `Pendiente: carpeta del índice vectorstore/` (código 1); `src/indexar_corpus.py` indexó 25 de 25 chunks; `src/verificar_entorno.py` respondió `Entorno listo para la corrida final`; `src/servicio_rag.py` respondió con 2 fuentes citadas, la supervisión pausó y aprobó, y terminó con código 0. Con `requirements-dev.txt`, `pytest --ignore=test_gate2.py` aprobó 62 pruebas y `git status` quedó limpio
 
 ## Registro del ensayo de rate limit
  
