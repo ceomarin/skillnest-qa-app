@@ -95,6 +95,10 @@ Detiene y elimina los contenedores y la red, y deja las imágenes para el próxi
 | La interfaz responde `502` con `api_no_disponible` | La API no está disponible | Revisa `docker compose ps` y `docker compose logs api` |
 | La interfaz responde `404` | `API_URL` apunta a `localhost`, es decir, a la propia interfaz | Usa `http://api:8000` en `compose.yaml` |
 
+## Verificación cruzada
+
+El registro de la revisión del despliegue desde un clon limpio está en [docs/verificacion_cruzada.md](docs/verificacion_cruzada.md).
+
 ## Uso
 
 ```bash
