@@ -98,6 +98,15 @@ Detiene y elimina los contenedores y la red, y deja las imágenes para el próxi
 | `api` queda `unhealthy` y responde `503` `modelo_no_disponible` | `MODELO=real` sin modelo disponible | Vuelve a `MODELO=simulado`, o permite el respaldo a propósito con `PERMITIR_RESPALDO=1` |
 | La interfaz responde `404` | `API_URL` apunta a `localhost`, es decir, a la propia interfaz | Usa `http://api:8000` en `compose.yaml` |
 
+## Limitaciones conocidas
+
+Son los escenarios que la [matriz de pruebas](docs/matriz_pruebas.md) deja en `FALLA` a propósito:
+
+- **Formato de los criterios.** Solo se reconocen los escritos como `1) ...` después de `Criterios:`. Con `1.` o con viñetas, la lista de criterios sale vacía sin error (MP-17).
+- **Tipos de caso.** El modelo simulado propone solo casos válidos; no genera casos inválidos ni de borde, y el modelo real aún no está integrado (MP-18).
+- **Datos de prueba.** La respuesta no declara `datos_prueba` ni `preguntas` (MP-19).
+- **Aprobación por caso.** No hay un endpoint para aprobar o rechazar un caso: todos quedan en `borrador` (MP-20).
+
 ## Verificación cruzada
 
 El registro de la revisión del despliegue desde un clon limpio está en [docs/verificacion_cruzada.md](docs/verificacion_cruzada.md).
@@ -233,6 +242,19 @@ Con el código ya confirmado y la composición levantada, `registrar_ejecucion.p
 python registrar_ejecucion.py
 python verificar_registro.py                 # 6 de 6 comprobaciones
 ```
+
+### Matriz de pruebas
+
+`matriz_pruebas.py` define los escenarios válidos, inválidos y de borde, con lo esperado y el requisito de la ficha que protege cada uno. Corre en memoria, sin servicio ni red.
+
+```bash
+python ejecutar_matriz.py                    # resultado de cada escenario
+python ejecutar_matriz.py --escribir         # actualiza docs/matriz_pruebas.md
+python verificar_matriz.py                   # 6 de 6 comprobaciones
+python mirar.py GET /salud                   # respuesta a una petición suelta
+```
+
+`ejecutar_matriz.py` termina con código 1 mientras haya una limitación declarada.
 
 ## Estructura
 

@@ -68,6 +68,8 @@ def raices(texto):
 
 def extraer_criterios(hu):
     """Separa los criterios numerados `1) ...` que siguen a `Criterios:`."""
+    # NFC: una tilde escrita como signo suelto queda igual que la letra con tilde.
+    hu = unicodedata.normalize("NFC", hu)
     partes = MARCADOR_CRITERIOS.split(hu, maxsplit=1)
     if len(partes) < 2:
         return []

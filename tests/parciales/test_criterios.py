@@ -19,6 +19,12 @@ def test_acepta_el_marcador_largo():
     assert [c["id"] for c in extraer_criterios(hu)] == ["CA-1"]
 
 
+def test_la_tilde_como_signo_suelto_se_trata_como_tilde():
+    suelta = "Criterios de aceptación: 1) Antes del inicio."
+    unida = "Criterios de aceptación: 1) Antes del inicio."
+    assert extraer_criterios(suelta) == extraer_criterios(unida) != []
+
+
 def test_contrato_cada_criterio_tiene_id_y_texto():
     for hu in (HU, "Sin criterios", "Criterios: 1) Uno."):
         for criterio in extraer_criterios(hu):
