@@ -40,6 +40,8 @@ copy .env.example .env            # Windows (en Linux/macOS: cp .env.example .en
 |---|---|---|
 | `GEMINI_API_KEY` | Secreto | Llave de API de Gemini, que se obtiene en Google AI Studio. Los scripts que llaman al modelo la exigen. Puede quedar vacía para el servicio con contenedores: arranca igual y `/salud` informa `"clave": "sin clave"` |
 | `ENTORNO` | Configuración | `desarrollo` o `produccion`. Si falta, vale `desarrollo` |
+| `MODELO` | Configuración | `simulado` (por omisión) o `real`. El cliente real todavía no está integrado: `real` responde `503`, salvo que se permita el respaldo |
+| `PERMITIR_RESPALDO` | Configuración | `1` permite que un respaldo reemplace al modelo real no disponible. Por omisión, `0`. Ver [docs/respaldos.md](docs/respaldos.md) |
 
 El archivo `.env` está en `.gitignore` y en `.dockerignore`: nunca se sube al repositorio ni entra en una imagen. Docker Compose lo lee solo, desde la raíz, y entrega las variables al crear los contenedores. Si cambias el `.env`, recrea los contenedores con `docker compose up -d`.
 
@@ -58,15 +60,15 @@ La primera construcción tarda unos minutos, porque descarga la imagen base y la
 | Servicio | Dirección | Qué hay |
 |---|---|---|
 | `api` | http://127.0.0.1:8000/docs | API del copiloto y su documentación |
-| `interfaz` | http://127.0.0.1:8080 | Página para pegar una HU y ver sus criterios |
+| `interfaz` | http://127.0.0.1:8080 | Página para pegar una HU y ver sus criterios, hallazgos y casos |
 
 Dentro de la red de Compose, la interfaz llama a la API por el nombre del servicio, `http://api:8000`, nunca por `localhost`.
 
 ## Cómo comprobar que funciona
 
 1. `docker compose ps` debe mostrar `api` e `interfaz` con el estado `healthy`.
-2. `curl http://127.0.0.1:8000/salud` debe responder `{"estado":"ok","modelo":"simulado","entorno":"desarrollo","clave":"sin clave"}`, o `"clave":"configurada"` si completaste la llave. Nunca muestra su valor.
-3. Abre http://127.0.0.1:8080, pega esta HU y pulsa Analizar. Debe aparecer `200` con los criterios `CA-1`, `CA-2` y `CA-3`:
+2. `curl http://127.0.0.1:8000/salud` debe responder `{"estado":"ok","modelo":"simulado","modelo_activo":"simulado","entorno":"desarrollo","clave":"sin clave"}`, o `"clave":"configurada"` si completaste la llave. Nunca muestra su valor.
+3. Abre http://127.0.0.1:8080, pega esta HU y pulsa Analizar. Debe aparecer `200` con los criterios `CA-1`, `CA-2` y `CA-3`, un hallazgo en `CA-3` y casos en borrador con sus fuentes:
 
    ```text
    Como usuario quiero cancelar mi reserva para liberar la sala. Criterios: 1) Puedo cancelar una reserva antes de su inicio. 2) Si cancelo con menos de 24 horas de antelación, recibo 1 punto de penalización. 3) La cancelación debe ser rápida.
@@ -75,7 +77,7 @@ Dentro de la red de Compose, la interfaz llama a la API por el nombre del servic
    Con un texto de menos de 10 caracteres debe aparecer `422` con el código `entrada_invalida`.
 4. Opcional, con la [instalación](#instalación) de Python hecha:
    - `python verificar_stack.py` levanta la composición, ejecuta 7 comprobaciones (incluidos los 18 casos de `casos.py`), la apaga y termina con `7 de 7 comprobaciones cumplidas`. Gasta 0 llamadas a la API.
-   - `python buscar_secretos.py copiloto-qa/api:0.2` revisa el repositorio y la imagen, y termina con `5 de 5 comprobaciones cumplidas`.
+   - `python buscar_secretos.py copiloto-qa/api:0.3` revisa el repositorio y la imagen, y termina con `5 de 5 comprobaciones cumplidas`.
 
 ## Cómo detener
 
@@ -93,6 +95,7 @@ Detiene y elimina los contenedores y la red, y deja las imágenes para el próxi
 | `Cannot connect to the Docker daemon` o `error during connect` | El motor de Docker no está en marcha | Abre Docker Desktop y espera a que indique que el motor está activo |
 | `/salud` dice `"clave":"sin clave"` y completaste la llave | Las variables se fijan al crear el contenedor | `docker compose up -d` lo recrea con el `.env` actual |
 | La interfaz responde `502` con `api_no_disponible` | La API no está disponible | Revisa `docker compose ps` y `docker compose logs api` |
+| `api` queda `unhealthy` y responde `503` `modelo_no_disponible` | `MODELO=real` sin modelo disponible | Vuelve a `MODELO=simulado`, o permite el respaldo a propósito con `PERMITIR_RESPALDO=1` |
 | La interfaz responde `404` | `API_URL` apunta a `localhost`, es decir, a la propia interfaz | Usa `http://api:8000` en `compose.yaml` |
 
 ## Verificación cruzada
@@ -202,6 +205,35 @@ python registrar_pruebas.py                      # además escribe docs/registro
 
 Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127.0.0.1:8001`. `python verificar_servicio.py` comprueba la documentación y los criterios CA-01 y CA-02 de la ficha.
 
+### Pruebas parciales de la cadena
+
+La HU recorre `extraer_criterios → recuperar → construir_prompt → generar → empaquetar` (`servicio/cadena.py`). El modelo es simulado: demuestra los contratos, no la calidad de los casos. Cada componente se prueba aislado, sin red, clave ni Docker; el plan está en [docs/pruebas_parciales.md](docs/pruebas_parciales.md).
+
+```bash
+python -m pytest tests/parciales -q     # componentes, cadena y contratos
+python verificar_parciales.py           # 5 de 5 comprobaciones del plan
+python diagnostico.py                   # la cadena paso a paso con una HU
+```
+
+### Ejecución de extremo a extremo
+
+`escenarios.py` tiene las HU de demostración y lo que se espera de cada respuesta. Con la composición levantada, recorren interfaz, red, API y cadena. Los cambios que se probaron, también los descartados, están en [docs/bitacora_ajustes.md](docs/bitacora_ajustes.md).
+
+```bash
+docker compose up -d --build --wait
+python ejecutar_escenarios.py --dos-veces    # por la interfaz; --destino api va directo
+python verificar_ejecucion.py                # 5 de 5 comprobaciones
+```
+
+### Registro de la ejecución
+
+Con el código ya confirmado y la composición levantada, `registrar_ejecucion.py` escribe en `docs/registro_ejecucion.md` el commit, las imágenes, qué piezas eran reales y los resultados. Las tres secciones finales se escriben a mano.
+
+```bash
+python registrar_ejecucion.py
+python verificar_registro.py                 # 6 de 6 comprobaciones
+```
+
 ## Estructura
 
 | Ruta | Contenido |
@@ -223,6 +255,9 @@ Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127
 | `src/verificar_entorno.py` | Revisión del entorno antes de la corrida |
 | `test_gate2.py` | Pruebas del Gate 2, contra la API real |
 | `servicio/` | API HTTP con FastAPI: contrato, lógica, errores y configuración desde el entorno |
+| `tests/parciales/`, `verificar_parciales.py`, `verificar_defectos.py`, `diagnostico.py` | Pruebas por componente, su verificador, la prueba de defectos y el diagnóstico de la cadena |
+| `escenarios.py`, `ejecutar_escenarios.py`, `verificar_ejecucion.py` | Escenarios de extremo a extremo, su ejecutor y su verificador |
+| `registrar_ejecucion.py`, `verificar_registro.py` | Registro de la ejecución completa y su verificador |
 | `interfaz/` | Interfaz web mínima, con su propio `Dockerfile` |
 | `Dockerfile`, `compose.yaml` | Imagen de la API y composición de los dos servicios |
 | `casos.py`, `cliente_externo.py`, `registrar_pruebas.py` | Casos de la API y su ejecución desde fuera |

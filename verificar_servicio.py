@@ -19,6 +19,8 @@ MODELOS = (
     "SolicitudHU",
     "AnalisisHU",
     "Criterio",
+    "Hallazgo",
+    "CasoPrueba",
     "Fuente",
     "Salud",
     "CampoInvalido",

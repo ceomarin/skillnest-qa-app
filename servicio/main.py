@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Path
+from fastapi import FastAPI, HTTPException, Path, Response
 
 from servicio import logica
 from servicio.errores import registrar
@@ -18,10 +18,11 @@ from servicio.esquemas import (
 
 app = FastAPI(
     title="Copiloto de QA",
-    version="0.3.0",
+    version="0.5.0",
     description=(
-        "Recibe una historia de usuario (HU) y devuelve sus criterios de "
-        "aceptación numerados. También permite leer las fuentes de la documentación."
+        "Recibe una historia de usuario (HU) y devuelve sus criterios, los "
+        "hallazgos y casos de prueba en borrador con las fuentes que los "
+        "respaldan. También permite leer esas fuentes."
     ),
 )
 registrar(app)
@@ -30,12 +31,19 @@ registrar(app)
 @app.get(
     "/salud",
     response_model=Salud,
+    response_model_exclude_none=True,
     tags=["sistema"],
     summary="Comprobar el servicio",
+    responses={503: {"model": Salud, "description": "No hay modelo que atienda."}},
 )
-def consultar_salud():
-    """Indica que el servicio está en marcha y qué modelo atiende."""
-    return logica.salud()
+def consultar_salud(response: Response):
+    """Indica que el servicio está en marcha y qué modelo atiende.
+
+    Responde 503 si no hay modelo: así Docker marca el contenedor como no sano.
+    """
+    salud = logica.salud()
+    response.status_code = 503 if salud.estado == "error" else 200
+    return salud
 
 
 @app.post(
@@ -43,13 +51,16 @@ def consultar_salud():
     response_model=AnalisisHU,
     tags=["hus"],
     summary="Analizar una historia de usuario",
-    responses={422: {"model": ErrorRespuesta, "description": "Entrada inválida."}},
+    responses={
+        422: {"model": ErrorRespuesta, "description": "Entrada inválida."},
+        503: {"model": ErrorRespuesta, "description": "Modelo no disponible."},
+    },
 )
 def analizar_hu(solicitud: SolicitudHU):
-    """Devuelve los criterios de la HU, numerados como CA-n.
+    """Devuelve los criterios (CA-n), los hallazgos y los casos (TC-n).
 
-    En modo simulado reconoce los criterios escritos como `1) ...` después de
-    `Criterios:`. Una HU sin criterios devuelve una lista vacía.
+    Reconoce los criterios escritos como `1) ...` después de `Criterios:`. Una
+    HU sin criterios devuelve listas vacías.
     """
     return logica.analizar_hu(solicitud.hu)
 

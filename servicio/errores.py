@@ -5,7 +5,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from servicio import logica
+from servicio.contratos import ContratoIncumplido
 from servicio.esquemas import CampoInvalido, ErrorRespuesta
+from servicio.respaldo import ModeloNoDisponible
 
 CODIGOS = {404: "no_encontrado", 405: "metodo_no_permitido"}
 
@@ -43,13 +45,25 @@ async def error_http(request, exc):
     return error(exc.status_code, codigo, str(exc.detail), headers=exc.headers)
 
 
+async def modelo_no_disponible(request, exc):
+    """503: se pidió un modelo que no puede atender; no se inventa respuesta."""
+    return error(503, "modelo_no_disponible", f"El modelo no está disponible: {exc}.")
+
+
 async def error_interno(request, exc):
-    """500: el cliente recibe un mensaje genérico; el log, el tipo de excepción."""
-    logica.registrar_error_interno(request.method, request.url.path, type(exc).__name__)
+    """500: el cliente recibe un mensaje genérico; el log, el tipo de excepción.
+
+    Un contrato incumplido deja además su mensaje, que no incluye valores.
+    """
+    detalle = str(exc) if isinstance(exc, ContratoIncumplido) else None
+    logica.registrar_error_interno(
+        request.method, request.url.path, type(exc).__name__, detalle
+    )
     return error(500, "error_interno", "Ocurrió un error inesperado.")
 
 
 def registrar(app):
     app.add_exception_handler(RequestValidationError, entrada_invalida)
     app.add_exception_handler(HTTPException, error_http)
+    app.add_exception_handler(ModeloNoDisponible, modelo_no_disponible)
     app.add_exception_handler(Exception, error_interno)

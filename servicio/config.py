@@ -10,6 +10,16 @@ def entorno() -> str:
     return os.environ.get("ENTORNO", "desarrollo")
 
 
+def modelo_pedido() -> str:
+    """Qué modelo se quiere usar: `simulado` (por omisión) o `real`."""
+    return os.environ.get("MODELO") or "simulado"
+
+
+def respaldo_permitido() -> bool:
+    """El respaldo solo se activa si alguien lo permite a propósito."""
+    return os.environ.get("PERMITIR_RESPALDO") == "1"
+
+
 def modelo_configurado() -> bool:
     """Indica si hay clave, sin revelarla."""
     return bool(os.environ.get("GEMINI_API_KEY"))

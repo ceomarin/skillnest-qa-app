@@ -3,10 +3,12 @@ name: copiloto-qa
 services:
   api:
     build: .
-    image: copiloto-qa/api:0.2
+    image: copiloto-qa/api:0.3
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ENTORNO: ${ENTORNO:-desarrollo}
+      MODELO: ${MODELO:-simulado}
+      PERMITIR_RESPALDO: ${PERMITIR_RESPALDO:-0}
     ports:
       - "8000:8000"
 

@@ -43,9 +43,42 @@ class Criterio(BaseModel):
     texto: str = Field(description="Texto del criterio, tal como está en la HU.")
 
 
+class Hallazgo(BaseModel):
+    criterio_id: str = Field(description="Criterio con el problema, como `CA-3`.")
+    severidad: Literal["alta", "media", "baja"] = Field(
+        description="Gravedad del problema."
+    )
+    descripcion: str = Field(description="Qué impide probar el criterio.")
+
+
+class CasoPrueba(BaseModel):
+    id: str = Field(
+        pattern=r"^TC-[1-9]\d*$",
+        description="Identificador del caso: TC-1, TC-2, etc. Lo asigna el servicio.",
+    )
+    criterio_id: str = Field(description="Criterio del que proviene.")
+    tipo: Literal["valido", "invalido", "borde"] = Field(description="Tipo de caso.")
+    titulo: str = Field(description="Título del caso.")
+    pasos: list[str] = Field(min_length=2, description="Pasos, en orden.")
+    resultado_esperado: str = Field(description="Lo que se debe observar.")
+    fuentes: list[str] = Field(
+        min_length=1,
+        description="Fragmentos de la documentación que respaldan el caso.",
+    )
+    estado: Literal["borrador"] = Field(
+        description="Todo caso nace en borrador, a la espera de aprobación."
+    )
+
+
 class AnalisisHU(BaseModel):
     criterios: list[Criterio] = Field(
         description="Criterios de la HU, en orden; vacía si la HU no tiene."
+    )
+    hallazgos: list[Hallazgo] = Field(
+        description="Problemas que dificultan probar los criterios."
+    )
+    casos: list[CasoPrueba] = Field(
+        description="Casos propuestos; solo para criterios con respaldo documentado."
     )
 
 
@@ -57,15 +90,21 @@ class Fuente(BaseModel):
 
 
 class Salud(BaseModel):
-    estado: Literal["ok"] = Field(description="El servicio está en marcha.")
-    modelo: Literal["simulado", "real"] = Field(
-        description="Modelo que atiende las solicitudes."
+    estado: Literal["ok", "error"] = Field(
+        description="`error` si no hay ningún modelo que pueda atender."
+    )
+    modelo: str = Field(description="Modelo que se pidió con `MODELO`.")
+    modelo_activo: Literal["simulado", "respaldo", "real", "ninguno"] = Field(
+        description="Quién atiende ahora las solicitudes."
     )
     entorno: str = Field(
         description="Entorno de ejecución (`ENTORNO`): desarrollo o produccion."
     )
     clave: Literal["configurada", "sin clave"] = Field(
         description="Si hay clave del modelo. Nunca se devuelve su valor."
+    )
+    motivo: str | None = Field(
+        default=None, description="Por qué no hay modelo; solo con `estado: error`."
     )
 
 
