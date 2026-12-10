@@ -1,9 +1,3 @@
-"""Introduce un defecto en una copia y comprueba si una prueba lo ve.
-
-Uso:
-  python verificar_defectos.py ARCHIVO "TEXTO_ACTUAL" "TEXTO_NUEVO" PRUEBA
-"""
-
 import re
 import shutil
 import subprocess
@@ -25,6 +19,9 @@ IGNORAR = shutil.ignore_patterns(
     "chroma_db",
     "logs",
 )
+
+# Adaptado: el texto de uso es una constante, no el docstring del módulo.
+USO = 'Uso:\n  python verificar_defectos.py ARCHIVO "TEXTO_ACTUAL" "TEXTO_NUEVO" PRUEBA'
 
 
 def main(archivo, viejo, nuevo, prueba):
@@ -65,6 +62,6 @@ def main(archivo, viejo, nuevo, prueba):
 
 if __name__ == "__main__":
     if len(sys.argv) != 5:
-        print(__doc__)
+        print(USO)
         sys.exit(2)
     sys.exit(main(*sys.argv[1:]))

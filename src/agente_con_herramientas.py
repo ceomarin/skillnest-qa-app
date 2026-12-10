@@ -13,7 +13,7 @@ from langchain_core.runnables import RunnableLambda
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from prompts.banco import HU_EJEMPLO
 
@@ -51,14 +51,6 @@ PROMPT_AGENTE = ChatPromptTemplate.from_messages([
 # ---------------------------------------------------------------------------
 
 def valores_frontera(limite_superior=None, limite_inferior=None, paso=1):
-    """BVA de 3 valores sobre los límites que el criterio declara (CTFL-4.2.2).
-
-    Solo se prueban los bordes que se reciben: un tope "no puede superar 30"
-    no tiene borde inferior, y no se inventa uno. Cada borde aporta el valor
-    en el límite y sus dos vecinos a un paso de distancia.
-
-    Usa Decimal para que 30 - 0.01 dé 29.99 y no 29.990000000000002.
-    """
     if limite_superior is None and limite_inferior is None:
         raise ValueError("Indica al menos un límite, superior o inferior.")
     paso = Decimal(str(paso))
@@ -89,17 +81,11 @@ def _normalizar_espacios(texto):
 
 
 def es_cita_literal(cita, hu):
-    """True si la cita aparece tal cual en la HU.
-
-    Solo se normalizan espacios y saltos de línea; mayúsculas, tildes y
-    puntuación cuentan. Una cita vacía nunca es válida.
-    """
     cita = _normalizar_espacios(cita)
     return bool(cita) and cita in _normalizar_espacios(hu)
 
 
 def extraer_texto(salida):
-    """Gemini puede devolver `output` como lista de bloques con firma."""
     if isinstance(salida, str):
         return salida
     if isinstance(salida, list):
@@ -118,7 +104,11 @@ def extraer_texto(salida):
 # ---------------------------------------------------------------------------
 
 class ArgumentosValoresFrontera(BaseModel):
-    """Esquema de argumentos: lo que el modelo lee para llenar cada campo."""
+    model_config = ConfigDict(
+        json_schema_extra={
+            "description": "Esquema de argumentos: lo que el modelo lee para llenar cada campo."
+        }
+    )
 
     limite_superior: float | None = Field(
         default=None,
@@ -143,19 +133,23 @@ class ArgumentosValoresFrontera(BaseModel):
     )
 
 
-@tool("calcular_valores_frontera", args_schema=ArgumentosValoresFrontera)
+@tool(
+    "calcular_valores_frontera",
+    args_schema=ArgumentosValoresFrontera,
+    description=(
+        "Calcula qué valores probar en el borde de un límite numérico\n"
+        "(análisis de valores frontera). Usar cuando el analista pregunta qué\n"
+        "valores probar en un tope, máximo, mínimo o rango de un criterio.\n\n"
+        "Pasa SOLO los límites que el criterio menciona, sin inventar otros:\n"
+        "'no puede superar 30' -> limite_superior=30; 'al menos 50' ->\n"
+        "limite_inferior=50; 'entre 18 y 65' -> ambos."
+    ),
+)
 def calcular_valores_frontera(
     limite_superior: float | None = None,
     limite_inferior: float | None = None,
     paso: float = 1,
 ) -> str:
-    """Calcula qué valores probar en el borde de un límite numérico
-    (análisis de valores frontera). Usar cuando el analista pregunta qué
-    valores probar en un tope, máximo, mínimo o rango de un criterio.
-
-    Pasa SOLO los límites que el criterio menciona, sin inventar otros:
-    'no puede superar 30' -> limite_superior=30; 'al menos 50' ->
-    limite_inferior=50; 'entre 18 y 65' -> ambos."""
     try:
         resultado = valores_frontera(limite_superior, limite_inferior, paso)
     except ValueError as error:
@@ -166,17 +160,14 @@ def calcular_valores_frontera(
 
 
 def crear_verificar_cita(hu):
-    """Fábrica: la HU queda fija en la herramienta.
-
-    El modelo solo envía la cita; nunca la HU contra la que se compara,
-    así no puede verificar contra un texto alterado.
-    """
-
-    @tool
+    @tool(
+        description=(
+            "Comprueba si un texto aparece literalmente en la historia de\n"
+            "usuario. Usar antes de afirmar que la historia dice algo, o cuando\n"
+            "el analista pregunta si una frase o criterio está en la historia."
+        )
+    )
     def verificar_cita(cita: str) -> str:
-        """Comprueba si un texto aparece literalmente en la historia de
-        usuario. Usar antes de afirmar que la historia dice algo, o cuando
-        el analista pregunta si una frase o criterio está en la historia."""
         if es_cita_literal(cita, hu):
             return "Sí: el texto aparece literalmente en la historia de usuario."
         return "No: el texto no aparece literalmente en la historia de usuario."
@@ -200,7 +191,6 @@ def obtener_historial(session_id):
 
 
 def cerrar_sesion(session_id):
-    """Libera el historial de una sesión. Seguro si la sesión no existe."""
     historiales.pop(session_id, None)
 
 
@@ -211,7 +201,6 @@ def _normalizar_salida(resultado):
 
 
 def con_memoria(ejecutor):
-    """Envuelve un ejecutor para que recuerde los turnos de cada sesión."""
     return RunnableWithMessageHistory(
         ejecutor | RunnableLambda(_normalizar_salida),
         obtener_historial,
@@ -221,11 +210,6 @@ def con_memoria(ejecutor):
 
 
 def construir_agente(modelo, hu, verbose=False):
-    """Devuelve el agente con memoria por sesión, sin ejecutarlo.
-
-    El modelo entra por parámetro. Cada `invoke` exige `session_id` en la
-    config: usa `consultar_agente`, que se lo pasa.
-    """
     herramientas = [calcular_valores_frontera, crear_verificar_cita(hu)]
     prompt = PROMPT_AGENTE.partial(hu=hu)
     agente = create_tool_calling_agent(modelo, herramientas, prompt)
@@ -241,7 +225,6 @@ def construir_agente(modelo, hu, verbose=False):
 
 
 def consultar_agente(ejecutor, entrada, session_id):
-    """Red de seguridad: un fallo del proveedor no tumba el script."""
     config = {"configurable": {"session_id": session_id}}
     try:
         resultado = ejecutor.invoke({"entrada": entrada}, config)
@@ -256,12 +239,6 @@ def consultar_agente(ejecutor, entrada, session_id):
 
 
 def registrar_traza(session_id, entrada, resultado, ruta=RUTA_TRAZAS):
-    """Agrega una interacción del agente como una línea JSON en `ruta`.
-
-    Guarda qué se preguntó, qué herramientas se usaron (con argumentos y
-    observación) y la respuesta final. Si `resultado` no trae
-    `intermediate_steps`, `acciones` queda como lista vacía en vez de fallar.
-    """
     registro = {
         "timestamp": datetime.now(UTC).isoformat(),
         "session_id": session_id,

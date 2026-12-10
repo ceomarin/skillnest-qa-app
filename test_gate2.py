@@ -1,6 +1,14 @@
 import logging
+import os
 import sys
 from pathlib import Path
+
+import pytest
+
+# Estas pruebas llaman a la API real: 3 embeddings y 3 generaciones por corrida.
+# Se omiten antes de importar el servicio, salvo que se pidan a propósito.
+if os.environ.get("PRUEBAS_API") != "1":
+    pytest.skip("gastan API: se ejecutan con PRUEBAS_API=1", allow_module_level=True)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 

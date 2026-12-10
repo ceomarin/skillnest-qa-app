@@ -1,5 +1,3 @@
-"""Contrato del servicio: qué entra y qué sale. Sin HTTP y sin lógica de negocio."""
-
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,9 +17,13 @@ LARGO_MAXIMO_DOCUMENTO = 80
 
 
 class SolicitudHU(BaseModel):
-    """Lo que envía el QA. Un campo que no está declarado se rechaza."""
-
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        json_schema_extra={
+            "description": "Lo que envía el QA. Un campo que no está declarado se rechaza."
+        },
+    )
 
     hu: str = Field(
         min_length=LARGO_MINIMO_HU,
@@ -114,7 +116,11 @@ class CampoInvalido(BaseModel):
 
 
 class ErrorRespuesta(BaseModel):
-    """Forma única de todos los errores. Nunca repite el valor recibido."""
+    model_config = ConfigDict(
+        json_schema_extra={
+            "description": "Forma única de todos los errores. Nunca repite el valor recibido."
+        }
+    )
 
     codigo: str = Field(description="Código estable del error.")
     mensaje: str = Field(description="Explicación legible, sin detalles internos.")

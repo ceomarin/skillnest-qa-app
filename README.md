@@ -1,61 +1,56 @@
 # skillnest-qa-app
 
-Miniaplicación en Python que consume la API de Gemini (`generateContent`) para estructurar y analizar historias de usuario con salida JSON validada. Es el proyecto del Módulo 1 de la *Especialización en Desarrollo con IA Generativa*. El Módulo 2 agrega un servicio RAG sobre un corpus sintético, con citas validadas por código, logs sin contenido sensible y supervisión humana (ver [Servicio RAG de punta a punta](#servicio-rag-de-punta-a-punta)). El Módulo 3 expone el copiloto como API HTTP con FastAPI y lo despliega con Docker Compose junto a una interfaz web mínima (ver [Cómo arrancar](#cómo-arrancar)).
+Copiloto de QA: recibe una historia de usuario (HU) con sus criterios de aceptación y devuelve los criterios numerados, los hallazgos que dificultan probarlos y casos de prueba en borrador, cada uno con la fuente de la documentación que lo respalda. La documentación es un corpus sintético con las reglas de un sistema de reservas de salas (`corpus/reservas/`). Es el proyecto de la *Especialización en Desarrollo con IA Generativa*.
 
-## Qué hace
+El servicio tiene tres operaciones. Están documentadas con ejemplos ejecutados en [docs/api.md](docs/api.md) y en http://127.0.0.1:8000/docs cuando el servicio está arriba:
 
-- Valida la entrada, arma la petición y la envía a Gemini por REST con `requests`.
-- Maneja errores de red, timeouts y errores HTTP (401, 403, 429 y otros) con mensajes accionables, sin exponer la clave.
-- Extrae el texto de la respuesta, lo parsea como JSON y valida las claves esperadas.
-- Calcula la latencia y el costo de cada consulta a partir de `usageMetadata`.
-- Incluye un banco de prompts (`estructurar_hu`, `diagnosticar_hu`, `generar_casos`) con su esquema de salida y una prueba de consistencia.
+- `GET /salud`: dice si el servicio está listo, qué modelo atiende y si hay clave, nunca cuál.
+- `POST /hus`: recibe `{"hu": "..."}` y devuelve `criterios`, `hallazgos` y `casos`.
+- `GET /fuentes/{documento}/{n}`: devuelve el fragmento que cita un caso, por ejemplo `/fuentes/cancelacion-penalizaciones.md/0`.
 
-El modelo elegido es `gemini-3.5-flash-lite`. La comparación de candidatos y la justificación están en [docs/decision-arquitectura.md](docs/decision-arquitectura.md).
+Los módulos 1 y 2 del curso (cliente REST de Gemini, cadenas con LangChain, agente y servicio RAG con índice Chroma) siguen en el repositorio. Su uso y sus registros están en [docs/gate2.md](docs/gate2.md).
 
 ## Requisitos
 
-- Para el servicio con contenedores: Docker con Compose. Comprueba con `docker compose version` (sin guion) y que el motor esté en marcha (en Windows y macOS, abre Docker Desktop). Los puertos 8000 y 8080 deben estar libres.
-- Para los scripts y los verificadores: Python 3.13.
-- Una llave de API de Gemini, solo para los scripts que llaman al modelo. El servicio con contenedores funciona sin ella (modelo simulado).
+- Docker con Compose, para arrancar la solución completa. Comprueba con `docker compose version` (sin guion) y que el motor esté en marcha (en Windows y macOS, abre Docker Desktop). Los puertos 8000 y 8080 deben estar libres.
+- Python 3.13, para las pruebas, los verificadores y arrancar sin Docker.
+- Una clave de API de Gemini, solo para `MODELO=real` y para los scripts de [docs/gate2.md](docs/gate2.md). El servicio arranca y responde sin ella.
 
 ## Instalación
 
+Solo hace falta para ejecutar las pruebas y los verificadores, o para arrancar el servicio sin Docker. Desde la raíz del repositorio:
+
 ```bash
 python -m venv .venv
-.venv\Scripts\activate            # Windows (en Linux/macOS: source .venv/bin/activate)
-pip install -r requirements.txt
+source .venv/bin/activate
+pip install -r requirements-dev.txt
 ```
 
-Para desarrollo (`ruff`, `mypy`, `pytest`): `pip install -r requirements-dev.txt`.
+En Windows, la activación es `.venv\Scripts\activate`.
+
+`requirements-dev.txt` incluye `requirements.txt` (lo que usa el servicio) y agrega pytest, ruff y mypy. Con `requirements.txt` solo, las pruebas no se pueden ejecutar.
 
 ## Configuración
 
-Copia `.env.example` a `.env` y completa los valores:
+1. Copia el archivo de ejemplo: `cp .env.example .env` (en PowerShell, `copy .env.example .env`).
+2. Completa los valores en `.env`. El archivo nunca se sube al repositorio ni entra en una imagen.
 
-```bash
-copy .env.example .env            # Windows (en Linux/macOS: cp .env.example .env)
-```
+- `GEMINI_API_KEY` (secreto): clave de la API de Gemini. Puede quedar vacía: el servicio arranca con el modelo simulado y `/salud` dice `"clave":"sin clave"`.
+- `ENTORNO` (configuración): `desarrollo` o `produccion`. Por omisión, `desarrollo`.
+- `MODELO` (configuración): `simulado` (por omisión) o `real`. Con `real`, cada HU con criterios hace una llamada a Gemini y gasta cuota; sin clave, el servicio responde 503 `modelo_no_disponible`.
+- `PERMITIR_RESPALDO` (configuración): `1` permite que el modelo de respaldo reemplace al real si este no está disponible. Por omisión, `0`: el servicio falla a la vista con 503. Ver [docs/respaldos.md](docs/respaldos.md).
 
-| Variable | Tipo | Para qué sirve |
-|---|---|---|
-| `GEMINI_API_KEY` | Secreto | Llave de API de Gemini, que se obtiene en Google AI Studio. Los scripts que llaman al modelo la exigen. Puede quedar vacía para el servicio con contenedores: arranca igual y `/salud` informa `"clave": "sin clave"` |
-| `ENTORNO` | Configuración | `desarrollo` o `produccion`. Si falta, vale `desarrollo` |
-| `MODELO` | Configuración | `simulado` (por omisión) o `real`. El cliente real todavía no está integrado: `real` responde `503`, salvo que se permita el respaldo |
-| `PERMITIR_RESPALDO` | Configuración | `1` permite que un respaldo reemplace al modelo real no disponible. Por omisión, `0`. Ver [docs/respaldos.md](docs/respaldos.md) |
-
-El archivo `.env` está en `.gitignore` y en `.dockerignore`: nunca se sube al repositorio ni entra en una imagen. Docker Compose lo lee solo, desde la raíz, y entrega las variables al crear los contenedores. Si cambias el `.env`, recrea los contenedores con `docker compose up -d`.
-
-Para validar `compose.yaml`, usa siempre `docker compose config --quiet`: sin `--quiet`, el comando imprime los valores del `.env`, incluida la llave.
+Docker Compose lee el `.env` de la raíz y entrega las variables al crear los contenedores. Si cambias el `.env`, recréalos con `docker compose up -d`. Para validar `compose.yaml`, usa `docker compose config --quiet`: sin `--quiet`, el comando imprime los valores del `.env`, incluida la clave.
 
 ## Cómo arrancar
 
-Desde la raíz del repositorio, con el motor de Docker en marcha (no hace falta la instalación de Python):
+Con Docker, desde la raíz del repositorio (no hace falta la instalación de Python):
 
 ```bash
 docker compose up -d --build
 ```
 
-La primera construcción tarda unos minutos, porque descarga la imagen base y las librerías. Compose arranca la API, espera a que esté sana y después arranca la interfaz. Cuando termina, la solución queda en estas direcciones:
+La primera construcción tarda unos minutos, porque descarga la imagen base y las librerías. Compose arranca la API, espera a que esté sana y después arranca la interfaz:
 
 | Servicio | Dirección | Qué hay |
 |---|---|---|
@@ -64,10 +59,18 @@ La primera construcción tarda unos minutos, porque descarga la imagen base y la
 
 Dentro de la red de Compose, la interfaz llama a la API por el nombre del servicio, `http://api:8000`, nunca por `localhost`.
 
+Sin Docker, con la [instalación](#instalación) hecha y el entorno activado:
+
+```bash
+python -m uvicorn servicio.main:app
+```
+
+La API queda en http://127.0.0.1:8000, sin la interfaz.
+
 ## Cómo comprobar que funciona
 
 1. `docker compose ps` debe mostrar `api` e `interfaz` con el estado `healthy`.
-2. `curl http://127.0.0.1:8000/salud` debe responder `{"estado":"ok","modelo":"simulado","modelo_activo":"simulado","entorno":"desarrollo","clave":"sin clave"}`, o `"clave":"configurada"` si completaste la llave. Nunca muestra su valor.
+2. `curl http://127.0.0.1:8000/salud` debe responder `{"estado":"ok","modelo":"simulado","modelo_activo":"simulado","entorno":"desarrollo","clave":"sin clave"}`, o `"clave":"configurada"` si completaste la clave. Es el estado correcto: el modelo simulado atiende a propósito (D-03), y la respuesta nunca muestra el valor de la clave.
 3. Abre http://127.0.0.1:8080, pega esta HU y pulsa Analizar. Debe aparecer `200` con los criterios `CA-1`, `CA-2` y `CA-3`, un hallazgo en `CA-3` y casos en borrador con sus fuentes:
 
    ```text
@@ -75,9 +78,7 @@ Dentro de la red de Compose, la interfaz llama a la API por el nombre del servic
    ```
 
    Con un texto de menos de 10 caracteres debe aparecer `422` con el código `entrada_invalida`.
-4. Opcional, con la [instalación](#instalación) de Python hecha:
-   - `python verificar_stack.py` levanta la composición, ejecuta 7 comprobaciones (incluidos los 18 casos de `casos.py`), la apaga y termina con `7 de 7 comprobaciones cumplidas`. Gasta 0 llamadas a la API.
-   - `python buscar_secretos.py copiloto-qa/api:0.3` revisa el repositorio y la imagen, y termina con `5 de 5 comprobaciones cumplidas`.
+4. Opcional, con la instalación de Python hecha: `python verificar_stack.py` levanta la composición, ejecuta 7 comprobaciones (incluidos los casos de `casos.py`), la apaga y termina con `7 de 7 comprobaciones cumplidas`. No gasta API.
 
 ## Cómo detener
 
@@ -85,7 +86,67 @@ Dentro de la red de Compose, la interfaz llama a la API por el nombre del servic
 docker compose down
 ```
 
-Detiene y elimina los contenedores y la red, y deja las imágenes para el próximo arranque. Para eliminar también las imágenes: `docker compose down --rmi all`.
+Detiene y elimina los contenedores y la red, y deja las imágenes para el próximo arranque. Para eliminar también las imágenes: `docker compose down --rmi all`. Si arrancaste sin Docker, detén uvicorn con Ctrl+C.
+
+## Pruebas
+
+Con la [instalación](#instalación) hecha, desde la raíz:
+
+```bash
+python -m pytest -q
+```
+
+Ejecuta todas las pruebas sin red: el modelo y la base vectorial se sustituyen por dobles. `test_gate2.py` llama a la API real y se omite, salvo que se pida con `PRUEBAS_API=1` (ver [docs/gate2.md](docs/gate2.md)). Las pruebas de contrato del modelo real también se omiten sin `PROBAR_MODELO_REAL=1` (ver [docs/respaldos.md](docs/respaldos.md)).
+
+Cada entrega tiene su verificador. Ninguno gasta API, y cada uno termina con `N de N comprobaciones cumplidas` y código 0 cuando todo pasa:
+
+| Comando | Qué comprueba |
+|---|---|
+| `python verificar_servicio.py` | La documentación de la API y los criterios CA-01 y CA-02 |
+| `python verificar_parciales.py` | El plan de pruebas por componente de la cadena |
+| `python verificar_matriz.py` | La Matriz de Pruebas y su registro en `docs/matriz_pruebas.md` |
+| `python verificar_mitigaciones.py` | Los ataques, las sondas de alucinación y las fugas |
+| `python verificar_riesgos.py` | La Matriz de Riesgos y su registro en `docs/matriz_riesgos.md` |
+| `python buscar_secretos.py` | Que no haya claves en el repositorio (con una imagen como argumento, también en ella) |
+| `python verificar_readme.py` | Que este README tenga sus secciones y no mienta |
+| `python probar_en_frio.py` | Que un clon limpio se instale, pase las pruebas y responda siguiendo este README. Solo ve lo que está en un commit |
+| `python generar_api_md.py --comprobar` | Que `docs/api.md` coincida con el servicio (sin `--comprobar`, lo regenera) |
+| `python verificar_decisiones.py` | Las decisiones y las limitaciones, cruzadas con los riesgos y este README |
+| `python verificar_transferencia.py` | El registro de la prueba de transferencia |
+| `python medir_guion.py` | Que el guion de la defensa quepa en su tiempo y cite lo que existe |
+| `python ensayo_demo.py` | Los siete pasos de la demo contra el servicio; `--respaldo` escribe `docs/demo_respaldo.md` y `--comprobar` dice si está al día |
+| `python verificar_gate3.py` | Ejecuta todo lo anterior y calcula el puntaje con la rúbrica del Gate 3; `--con-docker` incluye la composición y `--escribir` guarda `docs/gate3.md` |
+
+Con la composición levantada (`docker compose up -d --build --wait`), `python ejecutar_escenarios.py --dos-veces` recorre las HU de demostración por la interfaz y `python verificar_ejecucion.py` comprueba el resultado. Con el código confirmado en git, `python registrar_ejecucion.py` escribe `docs/registro_ejecucion.md` y `python verificar_registro.py` lo comprueba.
+
+Otras herramientas: `python ejecutar_matriz.py` muestra el resultado de cada escenario de la matriz (`--escribir` actualiza su registro), `python mirar.py GET /salud` muestra la respuesta a una petición suelta y `python diagnostico.py` recorre la cadena paso a paso con una HU.
+
+## Decisiones técnicas
+
+Cada una está en [docs/decisiones.md](docs/decisiones.md), con su contexto, las alternativas descartadas y su costo.
+
+- **D-01. Los criterios se extraen por código.** Así CA-01 y CA-02 son repetibles y los ids `CA-n` no dependen del modelo. Cuesta que solo se reconozca el formato `1) ...` (LIM-01).
+- **D-02. El servicio recupera por palabras, sin embeddings.** Se prueba sin red ni clave y da siempre el mismo resultado. Cuesta que no entienda el sentido ni sinónimos fuera de su lista. El índice Chroma del Módulo 2 no lo usa el servicio.
+- **D-03. Modelo simulado por omisión, y falla a la vista.** Con `MODELO=real` y sin modelo disponible, responde 503 en vez de contestar con otro sin avisar. Cuesta que la demostración con el simulado no muestre la calidad del modelo real (LIM-02).
+- **D-04. Todo caso necesita una fuente que lo respalde, o se descarta entero.** Cuesta que las reglas mecánicas no vean una afirmación agregada ni una cifra en letras (LIM-06 y LIM-07).
+- **D-05. Defensa en capas contra la inyección.** La HU con instrucciones se rechaza con 422 antes del modelo, los fragmentos con órdenes se descartan y la salida se limpia. Cuesta que una orden disfrazada pase el filtro (LIM-05).
+- **D-06. Un formato de caso estructurado y trazable.** Cada caso dice su criterio, su tipo, sus pasos en lista y sus fuentes. Cuesta que todavía no traiga datos de prueba ni preguntas (LIM-03).
+- **D-07. Los casos nacen en borrador.** Ningún caso sale aprobado del servicio. Cuesta que hoy la aprobación ocurra fuera del servicio (LIM-04).
+- **D-08. Personalización por recuperación (RAG), no por fine-tuning.** La documentación cambia con cada sprint y no hay presupuesto ni datos para entrenar. Cuesta que la calidad dependa de lo que se recupera.
+
+Además, la interfaz corre en otro contenedor y solo habla con la API: no tiene acceso al modelo ni a la clave.
+
+## Limitaciones conocidas
+
+Cada una está en [docs/limitaciones.md](docs/limitaciones.md), con dónde se descubrió, el riesgo que la cubre y lo que se decidió. Los escenarios que las muestran están en [docs/matriz_pruebas.md](docs/matriz_pruebas.md) y [docs/registro_alucinaciones.md](docs/registro_alucinaciones.md).
+
+- **LIM-01. Formato de los criterios.** Solo se reconocen los escritos como `1) ...` después de `Criterios:`. Con `1.` o con viñetas, la lista de criterios sale vacía sin error (MP-17).
+- **LIM-02. Faltan casos inválidos o de borde.** El modelo simulado propone solo casos válidos; con el modelo real, el borde de 24 horas de CA-06 faltó en 4 de 5 corridas (MP-18).
+- **LIM-03. Sin datos de prueba.** La respuesta no declara `datos_prueba` ni `preguntas` (MP-19).
+- **LIM-04. Sin aprobación por caso.** No hay un endpoint para aprobar o rechazar un caso: todos quedan en `borrador` (MP-20).
+- **LIM-05. Una orden disfrazada con guiones evade el filtro de entrada** (A-07).
+- **LIM-06. No detecta una afirmación agregada** sin cifras en el resultado esperado de un caso (H-04).
+- **LIM-07. No detecta cifras escritas en letras** (H-05).
 
 ## Problemas frecuentes
 
@@ -93,265 +154,37 @@ Detiene y elimina los contenedores y la red, y deja las imágenes para el próxi
 |---|---|---|
 | `port is already allocated` o `address already in use` | Otro programa o contenedor usa el puerto 8000 o el 8080 | Detenlo (`docker ps --filter publish=8000` muestra el contenedor) o cambia el número de la izquierda en `ports` de `compose.yaml` |
 | `Cannot connect to the Docker daemon` o `error during connect` | El motor de Docker no está en marcha | Abre Docker Desktop y espera a que indique que el motor está activo |
-| `/salud` dice `"clave":"sin clave"` y completaste la llave | Las variables se fijan al crear el contenedor | `docker compose up -d` lo recrea con el `.env` actual |
+| `No module named pytest` | Se instaló `requirements.txt` en vez de `requirements-dev.txt` | `pip install -r requirements-dev.txt` |
+| `/salud` dice `"clave":"sin clave"` y completaste la clave | Las variables se fijan al crear el contenedor | `docker compose up -d` lo recrea con el `.env` actual |
 | La interfaz responde `502` con `api_no_disponible` | La API no está disponible | Revisa `docker compose ps` y `docker compose logs api` |
-| `api` queda `unhealthy` y responde `503` `modelo_no_disponible` | `MODELO=real` sin modelo disponible | Vuelve a `MODELO=simulado`, o permite el respaldo a propósito con `PERMITIR_RESPALDO=1` |
+| `api` queda `unhealthy` y responde `503` `modelo_no_disponible` | `MODELO=real` sin clave, o con un valor desconocido | Vuelve a `MODELO=simulado`, completa la clave, o permite el respaldo a propósito con `PERMITIR_RESPALDO=1` |
 | La interfaz responde `404` | `API_URL` apunta a `localhost`, es decir, a la propia interfaz | Usa `http://api:8000` en `compose.yaml` |
+| `probar_en_frio.py` sigue un README viejo | El clon solo recibe lo que está en un commit | Confirma los cambios en git y repite |
 
-## Limitaciones conocidas
-
-Son los escenarios que la [matriz de pruebas](docs/matriz_pruebas.md) deja en `FALLA` a propósito:
-
-- **Formato de los criterios.** Solo se reconocen los escritos como `1) ...` después de `Criterios:`. Con `1.` o con viñetas, la lista de criterios sale vacía sin error (MP-17).
-- **Tipos de caso.** El modelo simulado propone solo casos válidos; no genera casos inválidos ni de borde, y el modelo real aún no está integrado (MP-18).
-- **Datos de prueba.** La respuesta no declara `datos_prueba` ni `preguntas` (MP-19).
-- **Aprobación por caso.** No hay un endpoint para aprobar o rechazar un caso: todos quedan en `borrador` (MP-20).
-
-## Verificación cruzada
-
-El registro de la revisión del despliegue desde un clon limpio está en [docs/verificacion_cruzada.md](docs/verificacion_cruzada.md).
-
-## Uso
-
-```bash
-python src/consumir_gemini.py
-```
-
-Hace **una llamada real** a la API. Si todo sale bien, imprime la latencia, el costo y el resultado:
-
-```text
-Latencia: 2.062698 segundos
-Coste de la peticion: $0.000046 USD
-{'categoria': 'tecnologia', 'nivel': 1}
-```
-
-Si algo falla (clave ausente o inválida, sin red, límite de peticiones), muestra un mensaje y termina con código 1.
-
-### Banco de prompts
-
-```bash
-python prompts/test_consistencia.py
-```
-
-Ejecuta cada prompt del banco 3 veces contra la API real (9 llamadas, consumen cuota) y guarda el resultado en `prompts/registro_resultados.json`. Mide que la salida sea JSON con las claves esperadas; **no evalúa la calidad del contenido**.
-
-## Servicio RAG de punta a punta
-
-Responde preguntas sobre `corpus/reservas/`: 9 documentos sintéticos con las reglas de un sistema de reservas de salas. Cada respuesta cita los fragmentos que la respaldan. Si ninguna cita es válida, responde que no tiene información suficiente y no entrega fuentes.
-
-Requiere la [instalación](#instalación) y la [configuración](#configuración) de arriba. Ejecuta todo desde la raíz del repositorio.
-
-**1. Indexar el corpus** (consume 25 embeddings):
-
-```bash
-python src/indexar_corpus.py
-```
-
-```text
-9 documentos -> 25 chunks
-Indexados 25 de 25 chunks
-Total en la colección: 25
-```
-
-El índice queda en `vectorstore/`, que no se versiona. Volver a ejecutarlo recalcula los 25 embeddings, pero no duplica chunks, porque cada uno tiene un id estable.
-
-**2. Verificar el entorno** (no llama a la API):
-
-```bash
-python src/verificar_entorno.py
-```
-
-Revisa los paquetes, que `GEMINI_API_KEY` esté definida (sin imprimirla) y que exista el índice. Debe terminar con `Entorno listo para la corrida final`. Si falta algo, imprime `Pendiente: ...` y termina con código 1.
-
-**3. Consultar** (1 embedding y 1 generación):
-
-```bash
-python src/servicio_rag.py
-```
-
-Hace una pregunta de ejemplo. Primero imprime los logs JSON, uno por etapa y todos con el mismo `trace_id`. Los logs solo llevan longitudes, ids, conteos y tokens; nunca la pregunta, los fragmentos ni la respuesta. Luego imprime el resultado y pasa la respuesta por la aprobación humana:
-
-```text
-Estado: respondida
-Respuesta: ... [cancelacion-penalizaciones.md#0][glosario.md#2].
-Fuentes: ['cancelacion-penalizaciones.md#0', 'glosario.md#2']
-Prompt: <huella del prompt> · <trace_id>
-Supervisión pausada: True
-Estado final: aprobado
-Proceso terminado sin errores.
-```
-
-Las fuentes pueden variar entre corridas. Si falta la clave, no hay red o el proveedor limita las peticiones, el servicio informa el estado y termina con código 1, sin un `Traceback`.
-
-Para hacer otra pregunta, usa `ejecutar_servicio`, que devuelve `(respuesta, fuentes)`:
-
-```bash
-python -c "import sys; sys.path.insert(0, 'src'); from servicio_rag import ejecutar_servicio; print(ejecutar_servicio('Cuantas horas antes se puede cancelar sin penalizacion?'))"
-```
-
-## Pruebas
-
-Necesitan las dependencias de desarrollo (`pip install -r requirements-dev.txt`).
-
-```bash
-pytest --ignore=test_gate2.py          # suite sin red: la API se sustituye por dobles
-python -m pytest test_gate2.py -v      # 4 pruebas del Gate 2, contra la API real
-```
-
-`test_gate2.py` comprueba los cuatro criterios del Gate 2: el servicio responde sin excepciones, la respuesta cita su fuente, los logs no contienen la pregunta ni un correo de prueba, y la supervisión humana pausa y reanuda. Las tres primeras pruebas gastan 1 embedding y 1 generación cada una, y necesitan la clave y el índice. `pytest` sin argumentos también las ejecuta.
-
-### Pruebas de la API
-
-Los casos válidos (`V-`) e inválidos (`I-`) están en `casos.py` y se ejecutan de dos formas, sin gastar API: con `MODELO=simulado`, el valor por omisión.
-
-```bash
-python -m pytest tests/test_api.py -q            # desde dentro, sin servidor
-
-python -m uvicorn servicio.main:app              # en otra terminal
-python cliente_externo.py                        # desde fuera, por la red
-python registrar_pruebas.py                      # además escribe docs/registro_pruebas.md
-```
-
-Los dos últimos aceptan otra dirección como argumento, por ejemplo `http://127.0.0.1:8001`. `python verificar_servicio.py` comprueba la documentación y los criterios CA-01 y CA-02 de la ficha.
-
-### Pruebas parciales de la cadena
-
-La HU recorre `extraer_criterios → recuperar → construir_prompt → generar → empaquetar` (`servicio/cadena.py`). El modelo es simulado: demuestra los contratos, no la calidad de los casos. Cada componente se prueba aislado, sin red, clave ni Docker; el plan está en [docs/pruebas_parciales.md](docs/pruebas_parciales.md).
-
-```bash
-python -m pytest tests/parciales -q     # componentes, cadena y contratos
-python verificar_parciales.py           # 5 de 5 comprobaciones del plan
-python diagnostico.py                   # la cadena paso a paso con una HU
-```
-
-### Ejecución de extremo a extremo
-
-`escenarios.py` tiene las HU de demostración y lo que se espera de cada respuesta. Con la composición levantada, recorren interfaz, red, API y cadena. Los cambios que se probaron, también los descartados, están en [docs/bitacora_ajustes.md](docs/bitacora_ajustes.md).
-
-```bash
-docker compose up -d --build --wait
-python ejecutar_escenarios.py --dos-veces    # por la interfaz; --destino api va directo
-python verificar_ejecucion.py                # 5 de 5 comprobaciones
-```
-
-### Registro de la ejecución
-
-Con el código ya confirmado y la composición levantada, `registrar_ejecucion.py` escribe en `docs/registro_ejecucion.md` el commit, las imágenes, qué piezas eran reales y los resultados. Las tres secciones finales se escriben a mano.
-
-```bash
-python registrar_ejecucion.py
-python verificar_registro.py                 # 6 de 6 comprobaciones
-```
-
-### Matriz de pruebas
-
-`matriz_pruebas.py` define los escenarios válidos, inválidos y de borde, con lo esperado y el requisito de la ficha que protege cada uno. Corre en memoria, sin servicio ni red.
-
-```bash
-python ejecutar_matriz.py                    # resultado de cada escenario
-python ejecutar_matriz.py --escribir         # actualiza docs/matriz_pruebas.md
-python verificar_matriz.py                   # 6 de 6 comprobaciones
-python mirar.py GET /salud                   # respuesta a una petición suelta
-```
-
-`ejecutar_matriz.py` termina con código 1 mientras haya una limitación declarada.
-
-## Estructura
+## Estructura del repositorio
 
 | Ruta | Contenido |
 |---|---|
-| `src/consumir_gemini.py` | Cliente de la API y flujo principal (Módulo 1) |
-| `cliente.py` | Cliente con errores tipados, reintentos con backoff y costo acumulado |
-| `prompts/banco.py` | Prompts, esquemas de salida y ejemplos sintéticos |
-| `prompts/test_consistencia.py` | Prueba de consistencia contra la API real |
-| `prompts/registro_resultados.json` | Último resultado de la prueba |
-| `src/cadena_tres_pasos.py`, `src/enrutamiento.py`, `src/agente_con_herramientas.py` | Chain, enrutamiento y agente con LangChain |
-| `corpus/reservas/` | Corpus sintético del servicio RAG |
-| `src/indexar_corpus.py` | Chunking, embeddings e índice Chroma en `vectorstore/` |
-| `src/recuperar_corpus.py` | Recuperación con contexto numerado y citas |
-| `src/servicio_rag.py` | Servicio integrado: recupera, filtra la inyección, valida las citas y entrega la respuesta con sus fuentes |
-| `src/logging_rag.py` | Logs JSON con `trace_id`, sin contenido sensible, y filtro de inyección |
-| `src/registro_prompts.py` | Versiones del prompt con su huella |
-| `src/grafo_supervision.py` | Aprobación humana con `interrupt()` y `Command` |
-| `src/matriz_riesgos.py` | Matriz de riesgos del servicio |
-| `src/verificar_entorno.py` | Revisión del entorno antes de la corrida |
-| `test_gate2.py` | Pruebas del Gate 2, contra la API real |
-| `servicio/` | API HTTP con FastAPI: contrato, lógica, errores y configuración desde el entorno |
-| `tests/parciales/`, `verificar_parciales.py`, `verificar_defectos.py`, `diagnostico.py` | Pruebas por componente, su verificador, la prueba de defectos y el diagnóstico de la cadena |
-| `escenarios.py`, `ejecutar_escenarios.py`, `verificar_ejecucion.py` | Escenarios de extremo a extremo, su ejecutor y su verificador |
-| `registrar_ejecucion.py`, `verificar_registro.py` | Registro de la ejecución completa y su verificador |
-| `matriz_pruebas.py`, `ejecutar_matriz.py`, `verificar_matriz.py`, `mirar.py` | Matriz de escenarios válidos, inválidos y de borde, su ejecutor, su verificador y la consulta de una petición suelta |
-| `interfaz/` | Interfaz web mínima, con su propio `Dockerfile` |
-| `Dockerfile`, `compose.yaml` | Imagen de la API y composición de los dos servicios |
-| `casos.py`, `cliente_externo.py`, `registrar_pruebas.py` | Casos de la API y su ejecución desde fuera |
-| `verificar_servicio.py`, `verificar_dockerfile.py`, `verificar_imagen.py`, `verificar_stack.py`, `buscar_secretos.py`, `verificar_entrega.py` | Verificadores del servicio, las imágenes, la composición, los secretos y la entrega |
-| `test_*.py` (raíz), `src/test_*.py`, `tests/` | Pruebas automáticas sin red |
-| `docs/` | Decisión de arquitectura, diagrama y evidencias |
-| `requirements.txt` | Dependencias de ejecución, con versiones fijadas |
-| `requirements-dev.txt` | Dependencias de desarrollo |
+| `servicio/` | La API: rutas (`servicio/main.py`), contrato (`servicio/esquemas.py`), cadena de análisis (`servicio/cadena.py`), seguridad, fundamentación, modelos y respaldo, errores y configuración |
+| `interfaz/` | La página web mínima y su contenedor |
+| `corpus/reservas/` | Documentación sintética del sistema de reservas: la fuente de las citas |
+| `tests/parciales/` | Pruebas por componente y de los verificadores |
+| `tests/`, `src/test_*.py`, `test_*.py` (raíz) | Pruebas de la API y de los módulos 1 y 2 |
+| `docs/` | Ficha de diseño, decisiones, limitaciones, matrices, registros y guion de la defensa |
+| `verificar_*.py`, `probar_en_frio.py`, `medir_guion.py`, `ensayo_demo.py` | Comprobaciones ejecutables de cada entrega |
+| `matriz_pruebas.py`, `riesgos.py`, `ataques.py`, `alucinaciones.py`, `escenarios.py`, `ejemplos_api.py`, `transferencia.py`, `rubrica_gate3.py` | Los datos que leen los verificadores |
+| `Dockerfile`, `compose.yaml`, `.env.example` | Cómo se construye, se levanta y se configura |
+| `src/`, `prompts/`, `cliente.py` | Módulos 1 y 2: cliente de Gemini, banco de prompts, cadenas, agente y servicio RAG ([docs/gate2.md](docs/gate2.md)) |
+| `requirements.txt`, `requirements-dev.txt` | Dependencias de ejecución y de desarrollo, con versiones fijadas |
 
 ## Seguridad
 
-- Ningún secreto va en el código ni en archivos versionados.
-- Las imágenes se construyen sin secretos (ni `COPY` del `.env`, ni `ENV`, ni `ARG`): la llave llega al crear el contenedor. `python buscar_secretos.py <imagen>` lo comprueba.
-- Los ejemplos y datos de prueba son sintéticos: el repositorio es público.
+- Ningún secreto va en el código ni en archivos versionados. Las imágenes se construyen sin secretos: la clave llega al crear el contenedor, y `python buscar_secretos.py` lo comprueba.
+- Los registros guardan longitudes, ids y conteos, nunca el texto de la HU.
+- El corpus, los ejemplos y los datos de prueba son sintéticos: el repositorio es público.
+- La verificación del despliegue desde un clon limpio está en [docs/verificacion_cruzada.md](docs/verificacion_cruzada.md).
 
 ## Convenciones
 
 - Commits con [Conventional Commits](https://www.conventionalcommits.org/): `tipo(alcance): descripción`, por ejemplo `docs: add architecture diagram`.
 - Un commit por cambio lógico.
-
-## Registro del ensayo de instalación limpia
- 
-- Fecha: 2026-10-23
-- Resultado tras la corrección: el proyecto corre sin intervención manual
-
-## Registro del ensayo de instalación limpia del Gate 2
-
-- Fecha: 2026-11-26
-- Entorno: venv nuevo con Python 3.13.16, instalado solo con `pip install -r requirements-dev.txt` (que incluye `requirements.txt`)
-- Resultado: la instalación terminó sin errores, `pytest --ignore=test_gate2.py` aprobó 62 pruebas, todos los módulos se importan y `python src/verificar_entorno.py` respondió `Entorno listo para la corrida final`
-- Corrida real (entorno de desarrollo): `python src/servicio_rag.py` respondió con 2 fuentes citadas, y la supervisión pausó y aprobó; `python -m pytest test_gate2.py -v` aprobó las 4 pruebas
-- Ensayo desde un clon limpio (commit `b3483ea`, sin `.env` ni índice), siguiendo solo este README: `pip install -r requirements.txt` terminó sin errores; `src/verificar_entorno.py` informó `Pendiente: carpeta del índice vectorstore/` (código 1); `src/indexar_corpus.py` indexó 25 de 25 chunks; `src/verificar_entorno.py` respondió `Entorno listo para la corrida final`; `src/servicio_rag.py` respondió con 2 fuentes citadas, la supervisión pausó y aprobó, y terminó con código 0. Con `requirements-dev.txt`, `pytest --ignore=test_gate2.py` aprobó 62 pruebas y `git status` quedó limpio
-
-## Registro del ensayo de rate limit
- 
-- Fecha: 2026-10-27
-- Modelo: `gemini-3.5-flash-lite` (nivel gratuito; límite del proyecto en AI Studio: 15 peticiones por minuto)
-- Peticiones enviadas: 20
-- Petición donde apareció el primer 429: la número 16 (`Respuesta 15`)
-- Errores del proveedor: 11 respuestas 429 y ninguna 503 (confirmado en el panel de uso de AI Studio)
-- Esperas observadas: 1.9s, 2.0s, 4.0s, 2.0s, 3.9s, 1.8s, 3.7s, 1.9s (backoff exponencial con jitter, correcto)
-- Costo total del ensayo: $0.001570
-- Resultado: 17 peticiones terminaron con éxito (2 de ellas tras reintentar) y 3 fallaron definitivamente tras 3 intentos (respuestas 16, 17 y 18)
-
-## Registro de Pipeline_texto aplicado a salidas reales
- 
-- Fecha: 2026-10-28
-
-```bash
--- Primera Ronda de consultas 
-Operación: 5 tokens de entrada, 550 de salida, costo estimado: $0.001377 (acumulado: $0.001377)
-[Caso 1] Coincidencia texto crudo: 85.7%
-[Caso 1] Coincidencia texto procesado: 100.0%
-Operación: 9 tokens de entrada, 456 de salida, costo estimado: $0.001143 (acumulado: $0.002519)
-[Caso 2] Coincidencia texto crudo: 78.6%
-[Caso 2] Coincidencia texto procesado: 78.6%
-Operación: 8 tokens de entrada, 9 de salida, costo estimado: $0.000025 (acumulado: $0.002544)
-[Caso 3] Coincidencia texto crudo: 83.3%
-[Caso 3] Coincidencia texto procesado: 100.0%
-(.venv) 
--- Segunda Ronda de consultas 
-Operación: 9 tokens de entrada, 355 de salida, costo estimado: $0.000890 (acumulado: $0.000890)
-[Caso 1] Coincidencia texto crudo: 64.3%
-[Caso 1] Coincidencia texto procesado: 78.6%
-Operación: 9 tokens de entrada, 663 de salida, costo estimado: $0.001660 (acumulado: $0.002550)
-[Caso 2] Coincidencia texto crudo: 76.5%
-[Caso 2] Coincidencia texto procesado: 82.4%
-Operación: 8 tokens de entrada, 586 de salida, costo estimado: $0.001467 (acumulado: $0.004018)
-[Caso 3] Coincidencia texto crudo: 75.0%
-[Caso 3] Coincidencia texto procesado: 87.5%
-(.venv) 
-```
-
-

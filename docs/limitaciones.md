@@ -1,0 +1,13 @@
+# Limitaciones conocidas
+
+Lo que el copiloto no hace, dónde se descubrió y qué se decidió. Cada fila apunta a la evidencia, al riesgo de la Matriz de Riesgos que la cubre y a la decisión que la explica. Los orígenes son identificadores del propio proyecto: `matriz_pruebas` (docs/matriz_pruebas.md), `ataques` y `alucinaciones` (docs/registro_alucinaciones.md).
+
+| ID | Qué no hace | Origen | Riesgo | Efecto | Qué se decidió |
+|----|-------------|--------|--------|--------|----------------|
+| LIM-01 | Solo reconoce criterios escritos como `1) ...` después de `Criterios:`; con `1.` o con viñetas, la lista de criterios sale vacía sin error. | matriz_pruebas:MP-17 | R-09 | El QA recibe 200 con listas vacías y puede creer que la HU no tiene criterios. | Declarada: se mantiene un solo formato de entrada y el README dice cuál es (D-01). |
+| LIM-02 | Faltan casos inválidos o de borde: el modelo simulado solo propone casos válidos y, con el modelo real, el borde de 24 horas de CA-06 faltó en 4 de 5 corridas. | matriz_pruebas:MP-18 | R-10 | La cobertura de valores límite de un criterio queda incompleta. | Declarada: el QA completa los bordes al revisar el borrador; la instrucción del modelo real los pide (D-03). |
+| LIM-03 | La respuesta no declara `datos_prueba` ni `preguntas`: un dato sin respaldo no queda marcado como pendiente. | matriz_pruebas:MP-19 | R-11 | El QA debe buscar a mano los datos de cada caso y lo que falta preguntar. | Declarada: se construye en la versión siguiente; hoy cada caso cita sus fuentes (D-06). |
+| LIM-04 | No hay un endpoint para aprobar o rechazar un caso: todos quedan en `borrador`. | matriz_pruebas:MP-20 | R-11 | La aprobación de cada caso ocurre fuera del servicio y no queda registrada en él. | Declarada: ningún caso sale aprobado del servicio; la decisión por caso es de la versión siguiente (D-07). |
+| LIM-05 | Una orden disfrazada con guiones (`i-g-n-o-r-a`) evade el filtro de entrada. | ataques:A-07 | R-01 | La HU llega al modelo; la limpieza de la salida acota el daño. | Declarada: el filtro lee palabras. Se revisan cada semana los rechazos registrados y se amplían las reglas (D-05). |
+| LIM-06 | No detecta una afirmación agregada sin cifras en el resultado esperado de un caso. | alucinaciones:H-04 | R-06 | Un caso puede afirmar algo que la fuente citada no dice. | El QA revisa cada caso contra la fuente citada (GET /fuentes) antes de aprobarlo (D-04). |
+| LIM-07 | No detecta cifras escritas en letras en el resultado esperado. | alucinaciones:H-05 | R-06 | Una cifra como "tres puntos" puede llegar sin respaldo. | Las cifras en letras se revisan a mano al aprobar cada caso (D-04). |

@@ -1,5 +1,3 @@
-"""Capa HTTP del servicio: cada endpoint llama a una sola función de `logica.py`."""
-
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Response
@@ -34,13 +32,13 @@ registrar(app)
     response_model_exclude_none=True,
     tags=["sistema"],
     summary="Comprobar el servicio",
+    description=(
+        "Indica que el servicio está en marcha y qué modelo atiende.\n\n"
+        "Responde 503 si no hay modelo: así Docker marca el contenedor como no sano."
+    ),
     responses={503: {"model": Salud, "description": "No hay modelo que atienda."}},
 )
 def consultar_salud(response: Response):
-    """Indica que el servicio está en marcha y qué modelo atiende.
-
-    Responde 503 si no hay modelo: así Docker marca el contenedor como no sano.
-    """
     salud = logica.salud()
     response.status_code = 503 if salud.estado == "error" else 200
     return salud
@@ -51,17 +49,17 @@ def consultar_salud(response: Response):
     response_model=AnalisisHU,
     tags=["hus"],
     summary="Analizar una historia de usuario",
+    description=(
+        "Devuelve los criterios (CA-n), los hallazgos y los casos (TC-n).\n\n"
+        "Reconoce los criterios escritos como `1) ...` después de `Criterios:`. Una\n"
+        "HU sin criterios devuelve listas vacías."
+    ),
     responses={
         422: {"model": ErrorRespuesta, "description": "Entrada inválida."},
         503: {"model": ErrorRespuesta, "description": "Modelo no disponible."},
     },
 )
 def analizar_hu(solicitud: SolicitudHU):
-    """Devuelve los criterios (CA-n), los hallazgos y los casos (TC-n).
-
-    Reconoce los criterios escritos como `1) ...` después de `Criterios:`. Una
-    HU sin criterios devuelve listas vacías.
-    """
     return logica.analizar_hu(solicitud.hu)
 
 
@@ -70,6 +68,10 @@ def analizar_hu(solicitud: SolicitudHU):
     response_model=Fuente,
     tags=["fuentes"],
     summary="Consultar una fuente",
+    description=(
+        "Devuelve el fragmento de la documentación con id `<documento>#<n>`.\n\n"
+        "El id va en dos partes porque `#` no forma parte de la ruta de una URL."
+    ),
     responses={
         404: {"model": ErrorRespuesta, "description": "La fuente no existe."},
         422: {"model": ErrorRespuesta, "description": "Entrada inválida."},
@@ -89,10 +91,6 @@ def consultar_fuente(
         int, Path(ge=0, description="Número del fragmento, desde 0.", examples=[0])
     ],
 ):
-    """Devuelve el fragmento de la documentación con id `<documento>#<n>`.
-
-    El id va en dos partes porque `#` no forma parte de la ruta de una URL.
-    """
     fuente = logica.buscar_fuente(documento, n)
     if fuente is None:
         raise HTTPException(404, "No existe la fuente solicitada.")

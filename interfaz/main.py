@@ -36,7 +36,6 @@ async function analizar() {
 
 
 def _reenviar(cuerpo: bytes) -> tuple[int, object]:
-    """Envía el cuerpo tal cual a `POST /hus` de la API."""
     peticion = urllib.request.Request(
         API_URL + "/hus",
         data=cuerpo,
@@ -65,13 +64,16 @@ def salud():
     return {"estado": "ok", "api": API_URL}
 
 
-@app.post("/analizar")
+@app.post(
+    "/analizar",
+    description=(
+        "Reenvía la HU a `POST /hus` de la API sin bloquear el servidor.\n"
+        "\n"
+        "La ruta no se llama `/hus` a propósito: si `API_URL` apuntara por error a la\n"
+        "propia interfaz, una ruta igual se reenviaría a sí misma en bucle; así, el\n"
+        "error es un 404 inmediato."
+    ),
+)
 async def analizar(request: Request):
-    """Reenvía la HU a `POST /hus` de la API sin bloquear el servidor.
-
-    La ruta no se llama `/hus` a propósito: si `API_URL` apuntara por error a la
-    propia interfaz, una ruta igual se reenviaría a sí misma en bucle; así, el
-    error es un 404 inmediato.
-    """
     estado, datos = await asyncio.to_thread(_reenviar, await request.body())
     return JSONResponse(datos, status_code=estado)
