@@ -18,9 +18,9 @@ Reglas de este proyecto:
 | Interfaz y API | reales | no necesita |
 | Recuperación por palabras sobre el corpus | simulada a propósito | no necesita |
 | Corpus de reservas | sintético a propósito | no necesita |
-| Modelo (Gemini) | incompleta: falta integrar el cliente en la cadena | ModeloRespaldo |
+| Modelo (Gemini) | integrado en la cadena; las tres pruebas de contrato pasaron con la API real el 2026-12-09. La condición de retiro se cumple y el respaldo se conserva por ahora | ModeloRespaldo |
 
-## Cómo probar la pieza real cuando esté integrada
+## Cómo probar la pieza real
 
 Las pruebas parciales borran la clave del entorno. Para las pruebas de contrato del modelo real, que harán llamadas a la API:
 

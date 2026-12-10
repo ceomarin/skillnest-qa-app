@@ -280,6 +280,7 @@ python mirar.py GET /salud                   # respuesta a una petición suelta
 | `tests/parciales/`, `verificar_parciales.py`, `verificar_defectos.py`, `diagnostico.py` | Pruebas por componente, su verificador, la prueba de defectos y el diagnóstico de la cadena |
 | `escenarios.py`, `ejecutar_escenarios.py`, `verificar_ejecucion.py` | Escenarios de extremo a extremo, su ejecutor y su verificador |
 | `registrar_ejecucion.py`, `verificar_registro.py` | Registro de la ejecución completa y su verificador |
+| `matriz_pruebas.py`, `ejecutar_matriz.py`, `verificar_matriz.py`, `mirar.py` | Matriz de escenarios válidos, inválidos y de borde, su ejecutor, su verificador y la consulta de una petición suelta |
 | `interfaz/` | Interfaz web mínima, con su propio `Dockerfile` |
 | `Dockerfile`, `compose.yaml` | Imagen de la API y composición de los dos servicios |
 | `casos.py`, `cliente_externo.py`, `registrar_pruebas.py` | Casos de la API y su ejecución desde fuera |

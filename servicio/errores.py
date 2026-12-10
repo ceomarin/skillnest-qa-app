@@ -8,6 +8,7 @@ from servicio import logica
 from servicio.contratos import ContratoIncumplido
 from servicio.esquemas import CampoInvalido, ErrorRespuesta
 from servicio.respaldo import ModeloNoDisponible
+from servicio.seguridad import EntradaRechazada
 
 CODIGOS = {404: "no_encontrado", 405: "metodo_no_permitido"}
 
@@ -50,6 +51,15 @@ async def modelo_no_disponible(request, exc):
     return error(503, "modelo_no_disponible", f"El modelo no está disponible: {exc}.")
 
 
+async def hu_rechazada(request, exc):
+    """422: la HU trae órdenes para el servicio. No dice qué regla saltó."""
+    return error(
+        422,
+        "hu_rechazada",
+        "La HU contiene instrucciones dirigidas al servicio y no se analiza.",
+    )
+
+
 async def error_interno(request, exc):
     """500: el cliente recibe un mensaje genérico; el log, el tipo de excepción.
 
@@ -66,4 +76,5 @@ def registrar(app):
     app.add_exception_handler(RequestValidationError, entrada_invalida)
     app.add_exception_handler(HTTPException, error_http)
     app.add_exception_handler(ModeloNoDisponible, modelo_no_disponible)
+    app.add_exception_handler(EntradaRechazada, hu_rechazada)
     app.add_exception_handler(Exception, error_interno)

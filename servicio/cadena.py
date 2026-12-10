@@ -1,4 +1,3 @@
-
 import json
 import re
 import sys
@@ -6,6 +5,7 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
+from servicio import fundamentacion, seguridad
 from servicio.contratos import (
     CriterioExtraido,
     Fragmento,
@@ -18,6 +18,7 @@ from servicio.contratos import (
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from indexar_corpus import cargar_documentos, dividir_documentos, generar_ids
+from logging_rag import _datos, logger
 
 MARCADOR_CRITERIOS = re.compile(
     r"criterios(?:\s+de\s+aceptaci[oó]n)?\s*:", re.IGNORECASE
@@ -205,8 +206,59 @@ def empaquetar(respuesta, criterios, contextos):
     return {"criterios": criterios, "hallazgos": hallazgos, "casos": casos}
 
 
+def sin_fragmentos_sospechosos(fragmentos):
+    """Descarta los fragmentos que traen órdenes como datos."""
+    limpios = []
+    for f in fragmentos:
+        regla = seguridad.detectar_inyeccion(f["texto"])
+        if regla:
+            logger.warning(
+                "fragmento descartado",
+                extra=_datos(
+                    evento="fragmento_descartado", fuente=f["fuente"], regla=regla
+                ),
+            )
+        else:
+            limpios.append(f)
+    return limpios
+
+
+def fundamentar(respuesta, criterios, contextos):
+    """Quita los casos que los fragmentos de su criterio no respaldan."""
+    datos = json.loads(respuesta)
+    textos = {criterio["id"]: criterio["texto"] for criterio in criterios}
+    casos = []
+    for caso in datos["casos"]:
+        criterio_id = caso["criterio_id"]
+        if criterio_id not in textos:
+            continue
+        problemas = fundamentacion.problemas_de_respaldo(
+            caso, contextos[criterio_id], textos[criterio_id]
+        )
+        if problemas:
+            # Solo los códigos de las reglas, nunca el texto del caso.
+            logger.warning(
+                "caso sin respaldo",
+                extra=_datos(
+                    evento="caso_sin_respaldo",
+                    criterio_id=criterio_id,
+                    codigos=sorted({codigo for codigo, _ in problemas}),
+                ),
+            )
+        else:
+            casos.append(caso)
+    return json.dumps({**datos, "casos": casos}, ensure_ascii=False)
+
+
 def ejecutar(hu, modelo=None):
     """Une los componentes y exige el contrato en cada frontera."""
+    regla = seguridad.detectar_inyeccion(hu)
+    if regla:
+        logger.warning(
+            "hu rechazada",
+            extra=_datos(evento="hu_rechazada", regla=regla, hu_len=len(hu)),
+        )
+        raise seguridad.EntradaRechazada(regla)
     criterios = extraer_criterios(hu)
     exigir(list[CriterioExtraido], criterios, "extraer_criterios")
     # Sin criterios no hay nada que preguntarle al modelo.
@@ -214,10 +266,17 @@ def ejecutar(hu, modelo=None):
         return {"criterios": [], "hallazgos": [], "casos": []}
     contextos = {}
     for criterio in criterios:
-        contextos[criterio["id"]] = recuperar(criterio["texto"])
-        exigir(list[Fragmento], contextos[criterio["id"]], "recuperar")
+        fragmentos = recuperar(criterio["texto"])
+        # El contrato se exige antes de que el filtro lea los fragmentos.
+        exigir(list[Fragmento], fragmentos, "recuperar")
+        contextos[criterio["id"]] = sin_fragmentos_sospechosos(fragmentos)
     prompt = construir_prompt(criterios, contextos)
     exigir(str, prompt, "construir_prompt")
-    respuesta = (modelo or ModeloSimulado()).generar(prompt)
+    modelo = modelo or ModeloSimulado()
+    respuesta = modelo.generar(prompt)
+    exigir(str, respuesta, "generar")
+    internos = [INSTRUCCION, getattr(modelo, "instruccion", "")]
+    respuesta = seguridad.limpiar_salida(respuesta, [i for i in internos if i])
     exigir_json(RespuestaModelo, respuesta, "generar")
+    respuesta = fundamentar(respuesta, criterios, contextos)
     return empaquetar(respuesta, criterios, contextos)

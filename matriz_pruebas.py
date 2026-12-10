@@ -231,7 +231,7 @@ MATRIZ = [
         "cubre": ["RF-03", "CA-05", "CA-06"],
         "hallazgo": {
             "clasificacion": "limitacion",
-            "decision": "el modelo simulado solo propone casos validos; el modelo real no esta integrado (H3)",
+            "decision": "el modelo simulado solo propone casos validos; con el modelo real CA-06 fallo en 4 de 5 corridas (2026-12-09)",
         },
     },
     {

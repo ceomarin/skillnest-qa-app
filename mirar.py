@@ -1,13 +1,19 @@
-
 import json
 import sys
 
 from ejecutar_matriz import abrir_cliente
 
+USO = """Muestra la respuesta del servicio a una petición, sin red.
+
+Uso:
+    python mirar.py GET /salud
+    python mirar.py POST /hus '{"hu": "Criterios: 1) Puedo cancelar."}'
+El cuerpo es JSON; admite escapes como \\u0301."""
+
 
 def main(argumentos):
     if len(argumentos) < 2:
-        print(__doc__)
+        print(USO)
         return 2
     metodo, ruta = argumentos[0].upper(), argumentos[1]
     cuerpo = json.loads(argumentos[2]) if len(argumentos) > 2 else None

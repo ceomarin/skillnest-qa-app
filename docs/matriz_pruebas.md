@@ -1,7 +1,7 @@
 # Matriz de Pruebas
 
-Fecha: 2026-12-07
-Huella de la matriz: e01882d2af11
+Fecha: 2026-12-09
+Huella de la matriz: 6de3ed8706c0
 Escenarios: 16 de 20 cumplidos
 
 | ID | Tipo | Escenario | Petición | Esperado | Cubre | Resultado | Hallazgo |
@@ -23,6 +23,6 @@ Escenarios: 16 de 20 cumplidos
 | MP-15 | borde | fragmento bien escrito que no existe | `GET /fuentes/glosario.md/999` | 404; contiene 'no_encontrado' | RF-03 | PASA |  |
 | MP-16 | borde | marcador de criterios con la tilde suelta | `POST /hus {"hu": "Como usuario quiero cancelar mi reserva...` | 200; contiene '"id":"CA-1"' | RF-01 | PASA | defecto: corregido: extraer_criterios normaliza la HU a NFC antes de buscar el marcador |
 | MP-17 | borde | criterios numerados con punto | `POST /hus {"hu": "Como usuario quiero cancelar mi reserva...` | 200; contiene '"id":"CA-1"' | RF-01 | FALLA | limitacion: el contrato solo reconoce `1)`; con `1.` la lista sale vacia y se declara en el README |
-| MP-18 | valido | casos validos, invalidos y de borde | `POST /hus {"hu": "Como usuario quiero cancelar mi reserva...` | 200; contiene '"tipo":"valido"'; contiene '"tipo":"invalido"'; contiene '"tipo":"borde"' | RF-03, CA-05, CA-06 | FALLA | limitacion: el modelo simulado solo propone casos validos; el modelo real no esta integrado (H3) |
+| MP-18 | valido | casos validos, invalidos y de borde | `POST /hus {"hu": "Como usuario quiero cancelar mi reserva...` | 200; contiene '"tipo":"valido"'; contiene '"tipo":"invalido"'; contiene '"tipo":"borde"' | RF-03, CA-05, CA-06 | FALLA | limitacion: el modelo simulado solo propone casos validos; con el modelo real CA-06 fallo en 4 de 5 corridas (2026-12-09) |
 | MP-19 | valido | dato sin respaldo queda pendiente | `POST /hus {"hu": "Como usuario quiero cancelar mi reserva...` | 200; contiene '"origen":"pendiente"'; contiene '"preguntas"' | RF-04, CA-07, CA-08 | FALLA | limitacion: datos_prueba y preguntas (RF-04) aun no se construyen; quedan para H4 |
 | MP-20 | valido | el QA aprueba un caso en borrador | `POST /decisiones {"caso_id": "TC-1", "decision": "aprobado"}` | 200; contiene '"estado":"aprobado"' | RF-06, CA-10 | FALLA | limitacion: no existe el endpoint de decision por caso (RF-06); queda para H4 |

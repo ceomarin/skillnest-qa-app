@@ -8,7 +8,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 API_URL = os.environ.get("API_URL", "http://api:8000")
-TIEMPO_ESPERA_SEGUNDOS = 5
+# Mayor que el peor caso del modelo real en la API.
+TIEMPO_ESPERA_SEGUNDOS = 90
 
 app = FastAPI(title="Interfaz del copiloto de QA", version="0.1.0")
 
